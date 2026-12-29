@@ -708,3 +708,146 @@ export async function toggleUserFavourite(
   );
   return data.favourites;
 }
+
+/* -------------------------------------------------------------------------- */
+/* /generate — Official Gemini Veo Video & Image Generation                   */
+/* -------------------------------------------------------------------------- */
+
+export type GenerationType = "video" | "image";
+export type GenerationStatus = "queued" | "processing" | "completed" | "failed" | "blocked";
+export type VideoDurationSec = 4 | 6 | 8;
+export type VideoAspectRatio = "16:9" | "9:16";
+export type ImageAspectRatio = "16:9" | "9:16" | "1:1" | "4:5";
+
+export interface ApiGeneration {
+  _id: string;
+  userId: string;
+  type: GenerationType;
+  status: GenerationStatus;
+  prompt: string;
+  aspectRatio: ImageAspectRatio;
+  durationSec?: VideoDurationSec;
+  providerModel: string;
+  resolution: string;
+  estimatedCostUsd: number;
+  actualCostUsd: number;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  progress: number;
+  message: string;
+  errorMessage?: string;
+  safetyFlagged: boolean;
+  safetyReason?: string;
+  expiresAt: string;
+  daysRemaining: number;
+  outputUrl: string | null;
+  thumbnailUrl: string | null;
+  referenceImageUrl: string | null;
+  createdAt: string;
+}
+
+export interface GenerationMetaResponse {
+  configured: boolean;
+  models: {
+    video: string;
+    image: string;
+  };
+  pricing: {
+    videoPerSecUsd: number;
+    imagePerUnitUsd: number;
+    videoEstimates: Record<"4" | "6" | "8", number>;
+  };
+  limits: {
+    userDailySpendLimitUsd: number;
+    userDailyCountLimit: number;
+    siteDailySpendLimitUsd: number;
+    retentionDays: number;
+    oneActiveJobPerUser: boolean;
+  };
+  usage: {
+    dayKey: string;
+    resetAt: string;
+    userSpentTodayUsd: number;
+    userCountToday: number;
+    userRemainingUsd: number;
+    userRemainingCount: number;
+    siteSpentTodayUsd: number;
+    siteRemainingUsd: number;
+  };
+  activeJobId: string | null;
+}
+
+export async function getGenerationMeta(): Promise<GenerationMetaResponse> {
+  return apiFetch<GenerationMetaResponse>("/api/generations/meta");
+}
+
+export async function createReferenceUpload(input: {
+  fileName: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  fileSizeBytes: number;
+}): Promise<{
+  upload: {
+    method: "PUT";
+    url: string;
+    key: string;
+    mimeType: "image/png" | "image/jpeg" | "image/webp";
+    expiresInSec: number;
+  };
+}> {
+  return apiFetch("/api/generations/reference-upload", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export type CreateGenerationPayload =
+  | {
+      type: "video";
+      prompt: string;
+      aspectRatio: VideoAspectRatio;
+      durationSec: VideoDurationSec;
+    }
+  | {
+      type: "image";
+      prompt: string;
+      aspectRatio: ImageAspectRatio;
+      referenceImageKey?: string;
+      referenceImageMimeType?: "image/png" | "image/jpeg" | "image/webp";
+    };
+
+export async function createGeneration(
+  payload: CreateGenerationPayload
+): Promise<{ generation: ApiGeneration; queuePosition: number }> {
+  return apiFetch("/api/generations", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listGenerations(): Promise<{
+  generations: ApiGeneration[];
+  activeJobId: string | null;
+  queuePosition: number | null;
+}> {
+  return apiFetch("/api/generations");
+}
+
+export async function getGeneration(
+  id: string
+): Promise<{ generation: ApiGeneration; queuePosition: number | null }> {
+  return apiFetch(`/api/generations/${encodeURIComponent(id)}`);
+}
+
+export async function deleteGeneration(id: string): Promise<void> {
+  await apiFetch(`/api/generations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function saveGenerationToAssets(id: string): Promise<ApiAsset> {
+  const data = await apiFetch<{ asset: ApiAsset }>(
+    `/api/generations/${encodeURIComponent(id)}/save-to-assets`,
+    { method: "POST" }
+  );
+  return data.asset;
+}

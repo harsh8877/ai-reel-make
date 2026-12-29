@@ -48,6 +48,24 @@ const envSchema = z.object({
   LLM_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().default("gpt-4o-mini"),
+
+  // Official Google Gemini API for /generate (Veo 3.1 GA video + Gemini 3.1 Flash Image)
+  // Verified 2026 pricing defaults:
+  //   veo-3.1-fast-generate-001 (720p w/ audio): ~$0.10/sec
+  //   veo-3.1-generate-001 (720p/1080p w/ audio): ~$0.40/sec
+  //   gemini-3.1-flash-image (1K): ~$0.067/image
+  //   gemini-3-pro-image (1K/2K): ~$0.134/image
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_API_BASE_URL: z.string().url().default("https://generativelanguage.googleapis.com/v1beta"),
+  GEMINI_VIDEO_MODEL: z.string().default("veo-3.1-fast-generate-001"),
+  GEMINI_IMAGE_MODEL: z.string().default("gemini-3.1-flash-image"),
+  GEN_VIDEO_COST_PER_SEC_USD: z.coerce.number().positive().default(0.1),
+  GEN_IMAGE_COST_USD: z.coerce.number().positive().default(0.067),
+  GEN_USER_DAILY_SPEND_LIMIT_USD: z.coerce.number().positive().default(2.0),
+  GEN_USER_DAILY_COUNT_LIMIT: z.coerce.number().int().positive().default(10),
+  GEN_SITE_DAILY_SPEND_LIMIT_USD: z.coerce.number().positive().default(25.0),
+  GEN_RETENTION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  GEN_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

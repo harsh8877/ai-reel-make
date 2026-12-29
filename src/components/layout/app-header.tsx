@@ -19,6 +19,7 @@ const SECTION_LINKS = [
 
 const APP_LINKS = [
   { href: "/projects", label: "Projects" },
+  { href: "/generate", label: "Generate" },
   { href: "/styleguide", label: "Styleguide" },
 ] as const;
 

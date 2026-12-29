@@ -5,13 +5,16 @@ import {
   closeQueue,
   createRedisConnection,
   EXPORT_QUEUE_NAME,
+  GENERATION_QUEUE_NAME,
   REEL_QUEUE_NAME,
   type ExportClipJobData,
+  type MediaGenerationJobData,
   type ReelProcessingJobData,
 } from "./queue.js";
 import { processReelJob } from "./processor.js";
 import { processExportJob } from "./export-processor.js";
-import { cleanupExpiredExports } from "./cleanup.js";
+import { processGenerationJob } from "./generation-processor.js";
+import { cleanupExpiredExports, cleanupExpiredGenerations } from "./cleanup.js";
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Hourly 7-day expiry sweep
 
@@ -20,6 +23,7 @@ async function startWorker(): Promise<void> {
 
   const ingestConnection = createRedisConnection();
   const exportConnection = createRedisConnection();
+  const genConnection = createRedisConnection();
 
   const ingestWorker = new Worker<ReelProcessingJobData>(
     REEL_QUEUE_NAME,
@@ -39,6 +43,15 @@ async function startWorker(): Promise<void> {
     }
   );
 
+  const generationWorker = new Worker<MediaGenerationJobData>(
+    GENERATION_QUEUE_NAME,
+    processGenerationJob,
+    {
+      connection: genConnection,
+      concurrency: env.GEN_CONCURRENCY,
+    }
+  );
+
   ingestWorker.on("ready", () => {
     console.log(
       `[worker] Ingest queue "${REEL_QUEUE_NAME}" ready (concurrency=${env.WORKER_CONCURRENCY}, mode=${env.AI_PROVIDER_MODE})`
@@ -48,6 +61,12 @@ async function startWorker(): Promise<void> {
   exportWorker.on("ready", () => {
     console.log(
       `[worker] Export queue "${EXPORT_QUEUE_NAME}" ready (concurrency=${env.EXPORT_CONCURRENCY}, retention=${env.EXPORT_RETENTION_DAYS}d)`
+    );
+  });
+
+  generationWorker.on("ready", () => {
+    console.log(
+      `[worker] Generation queue "${GENERATION_QUEUE_NAME}" ready (concurrency=${env.GEN_CONCURRENCY}, retention=${env.GEN_RETENTION_DAYS}d)`
     );
   });
 
@@ -67,22 +86,44 @@ async function startWorker(): Promise<void> {
     console.error(`[worker] Export job ${job?.id ?? "unknown"} failed: ${err.message}`);
   });
 
+  generationWorker.on("completed", (job, result) => {
+    console.log(`[worker] Generation job ${job.id} completed (${result.outputKey})`);
+  });
+
+  generationWorker.on("failed", (job, err) => {
+    console.error(`[worker] Generation job ${job?.id ?? "unknown"} failed: ${err.message}`);
+  });
+
   // Run 7-day expiration cleanup immediately at startup, then hourly
   void cleanupExpiredExports().catch((err) => {
-    console.error("[cleanup] Initial sweep failed:", err);
+    console.error("[cleanup] Initial export sweep failed:", err);
+  });
+  void cleanupExpiredGenerations().catch((err) => {
+    console.error("[cleanup] Initial generation sweep failed:", err);
   });
   const cleanupTimer = setInterval(() => {
     void cleanupExpiredExports().catch((err) => {
-      console.error("[cleanup] Scheduled sweep failed:", err);
+      console.error("[cleanup] Scheduled export sweep failed:", err);
+    });
+    void cleanupExpiredGenerations().catch((err) => {
+      console.error("[cleanup] Scheduled generation sweep failed:", err);
     });
   }, CLEANUP_INTERVAL_MS);
 
   const shutdown = async (signal: string) => {
     console.log(`[worker] Received ${signal}. Closing gracefully...`);
     clearInterval(cleanupTimer);
-    await Promise.allSettled([ingestWorker.close(), exportWorker.close()]);
+    await Promise.allSettled([
+      ingestWorker.close(),
+      exportWorker.close(),
+      generationWorker.close(),
+    ]);
     await closeQueue();
-    await Promise.allSettled([ingestConnection.quit(), exportConnection.quit()]);
+    await Promise.allSettled([
+      ingestConnection.quit(),
+      exportConnection.quit(),
+      genConnection.quit(),
+    ]);
     await disconnectDatabase();
     process.exit(0);
   };

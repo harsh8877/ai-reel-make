@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -88,6 +89,20 @@ export async function deleteR2Object(key: string): Promise<void> {
     new DeleteObjectCommand({
       Bucket: env.R2_BUCKET_NAME,
       Key: key,
+    })
+  );
+}
+
+/**
+ * Copies an R2 object server-side inside the same bucket (e.g. promoting a 7-day
+ * generated image into the permanent editor Asset library).
+ */
+export async function copyR2Object(sourceKey: string, destinationKey: string): Promise<void> {
+  await r2Client.send(
+    new CopyObjectCommand({
+      Bucket: env.R2_BUCKET_NAME,
+      CopySource: `${env.R2_BUCKET_NAME}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`,
+      Key: destinationKey,
     })
   );
 }

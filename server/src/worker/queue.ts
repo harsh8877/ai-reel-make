@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 
 export const REEL_QUEUE_NAME = "reel-processing";
 export const EXPORT_QUEUE_NAME = "reel-export";
+export const GENERATION_QUEUE_NAME = "media-generation";
 
 export interface ReelProcessingJobData {
   jobDocId: string;
@@ -15,6 +16,11 @@ export interface ExportClipJobData {
   jobDocId: string;
   projectId: string;
   clipId: string;
+  userId: string;
+}
+
+export interface MediaGenerationJobData {
+  generationId: string;
   userId: string;
 }
 
@@ -30,6 +36,7 @@ export function createRedisConnection(): Redis {
 
 let reelQueueInstance: Queue<ReelProcessingJobData> | null = null;
 let exportQueueInstance: Queue<ExportClipJobData> | null = null;
+let generationQueueInstance: Queue<MediaGenerationJobData> | null = null;
 
 export function getReelQueue(): Queue<ReelProcessingJobData> {
   if (!reelQueueInstance) {
@@ -104,11 +111,51 @@ export async function getExportQueuePosition(jobDocId: string): Promise<number |
   }
 }
 
+export function getGenerationQueue(): Queue<MediaGenerationJobData> {
+  if (!generationQueueInstance) {
+    generationQueueInstance = new Queue<MediaGenerationJobData>(GENERATION_QUEUE_NAME, {
+      connection: createRedisConnection(),
+      defaultJobOptions: {
+        attempts: 1, // Avoid double-charging paid generation APIs on automatic retries
+        removeOnComplete: { age: 24 * 3600, count: 500 },
+        removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
+      },
+    });
+  }
+  return generationQueueInstance;
+}
+
+export async function enqueueGenerationJob(
+  data: MediaGenerationJobData
+): Promise<{ queuePosition: number }> {
+  const queue = getGenerationQueue();
+  await queue.add("generate-media", data, {
+    jobId: data.generationId,
+  });
+  const position = await getGenerationQueuePosition(data.generationId);
+  return { queuePosition: position ?? 1 };
+}
+
+export async function getGenerationQueuePosition(
+  generationId: string
+): Promise<number | null> {
+  try {
+    const queue = getGenerationQueue();
+    const waitingJobs = await queue.getJobs(["waiting", "delayed"], 0, 200, true);
+    const index = waitingJobs.findIndex((j) => j?.id === generationId);
+    return index >= 0 ? index + 1 : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function closeQueue(): Promise<void> {
   await Promise.allSettled([
     reelQueueInstance?.close(),
     exportQueueInstance?.close(),
+    generationQueueInstance?.close(),
   ]);
   reelQueueInstance = null;
   exportQueueInstance = null;
+  generationQueueInstance = null;
 }
