@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Film, Plus, Wand2 } from "lucide-react";
+import { ArrowRight, Film, Plus, Wand2 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { Button, Card, ProgressBar, Tabs } from "@/components/ui";
 import { ReelCard } from "@/components/reels/reel-card";
@@ -33,7 +33,7 @@ export default function ProjectsPage() {
                 Source recordings and their extracted 9:16 reel batches.
               </p>
             </div>
-            <Link href="/?upload=1">
+            <Link href="/upload">
               <Button leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}>
                 Upload a video
               </Button>
@@ -42,43 +42,52 @@ export default function ProjectsPage() {
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {projects.map((project) => (
-              <Card key={project.id} variant="interactive" className="space-y-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-white/10 bg-rc-raised text-[#FF7A45]">
-                      <Film className="h-5 w-5" aria-hidden="true" />
+              <Link
+                key={project.id}
+                href={`/projects/${project.id}`}
+                className="group block rounded-[20px] rc-focus-ring"
+              >
+                <Card variant="interactive" className="h-full space-y-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-white/10 bg-rc-raised text-[#FF7A45]">
+                        <Film className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1">
+                        <h2 className="font-heading text-lg font-semibold text-rc-text group-hover:text-white transition-colors">
+                          {project.title}
+                        </h2>
+                        <p className="font-mono text-xs text-rc-muted">
+                          {project.resolution} · {formatDuration(project.durationSec)} ·{" "}
+                          {formatFileSize(project.fileSizeBytes)}
+                        </p>
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <h2 className="font-heading text-lg font-semibold text-rc-text">
-                        {project.title}
-                      </h2>
-                      <p className="font-mono text-xs text-rc-muted">
-                        {project.resolution} · {formatDuration(project.durationSec)} ·{" "}
-                        {formatFileSize(project.fileSizeBytes)}
-                      </p>
-                    </div>
+                    <span className="rounded-full border border-white/10 bg-rc-bg px-2.5 py-1 text-[11px] font-medium capitalize text-rc-text">
+                      {project.status}
+                    </span>
                   </div>
-                  <span className="rounded-full border border-white/10 bg-rc-bg px-2.5 py-1 text-[11px] font-medium capitalize text-rc-text">
-                    {project.status}
-                  </span>
-                </div>
 
-                <ProgressBar
-                  value={project.progress}
-                  label={
-                    project.status === "ready"
-                      ? `${project.reelsCount} reels extracted`
-                      : "Analyzing source…"
-                  }
-                  showValue
-                  variant={project.status === "ready" ? "success" : "accent"}
-                  size="sm"
-                />
+                  <ProgressBar
+                    value={project.progress}
+                    label={
+                      project.status === "ready"
+                        ? `${project.reelsCount} reels extracted`
+                        : "Analyzing source…"
+                    }
+                    showValue
+                    variant={project.status === "ready" ? "success" : "accent"}
+                    size="sm"
+                  />
 
-                <p className="border-t border-rc-border pt-4 text-xs text-rc-muted">
-                  Uploaded {project.uploadedAt}
-                </p>
-              </Card>
+                  <div className="flex items-center justify-between border-t border-rc-border pt-4 text-xs text-rc-muted">
+                    <span>Uploaded {project.uploadedAt}</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-[#FF8866] transition-transform duration-150 group-hover:translate-x-0.5">
+                      View reels <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  </div>
+                </Card>
+              </Link>
             ))}
           </div>
         </section>

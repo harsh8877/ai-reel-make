@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Captions,
@@ -18,8 +17,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { BrandLogo } from "@/components/layout/brand-logo";
-import { Button, Card, Modal } from "@/components/ui";
-import { VideoUploadZone } from "@/components/upload/video-upload-zone";
+import { Button, Card } from "@/components/ui";
 import { HeroPhonePreview } from "./hero-phone-preview";
 import { SubtitleShowcase } from "./subtitle-showcase";
 import { FaqAccordion } from "./faq-accordion";
@@ -106,28 +104,10 @@ const TIMELINE_CUTS = [
   { w: "w-[30%]", active: true },
 ] as const;
 
-function UploadModalParamTrigger({ onOpen }: { onOpen: () => void }) {
-  const searchParams = useSearchParams();
-  React.useEffect(() => {
-    if (searchParams.get("upload") === "1") {
-      onOpen();
-    }
-  }, [searchParams, onOpen]);
-  return null;
-}
-
 export function LandingPage() {
-  const [uploadOpen, setUploadOpen] = React.useState(false);
-
-  const openUploadModal = React.useCallback(() => setUploadOpen(true), []);
-
   return (
     <div className="min-h-screen bg-rc-bg text-rc-text">
-      <React.Suspense fallback={null}>
-        <UploadModalParamTrigger onOpen={openUploadModal} />
-      </React.Suspense>
-
-      <AppHeader onUploadClick={openUploadModal} />
+      <AppHeader />
 
       <main>
         {/* HERO */}
@@ -158,15 +138,16 @@ export function LandingPage() {
               </p>
 
               <div className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center lg:justify-start">
-                <Button
-                  size="lg"
-                  variant="primary"
-                  onClick={openUploadModal}
-                  leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
-                  className="w-full sm:w-auto"
-                >
-                  Upload a video
-                </Button>
+                <Link href="/upload" className="w-full sm:w-auto rounded-[12px] rc-focus-ring">
+                  <Button
+                    size="lg"
+                    variant="primary"
+                    fullWidth
+                    leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
+                  >
+                    Upload a video
+                  </Button>
+                </Link>
                 <a href="#how-it-works" className="w-full sm:w-auto rounded-[12px] rc-focus-ring">
                   <Button
                     size="lg"
@@ -503,14 +484,16 @@ export function LandingPage() {
                   Load a local video file to test the upload pipeline, or explore your generated reels and the component styleguide.
                 </p>
                 <div className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center">
-                  <Button
-                    size="lg"
-                    variant="primary"
-                    onClick={openUploadModal}
-                    leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
-                  >
-                    Upload a video
-                  </Button>
+                  <Link href="/upload" className="rounded-[12px] rc-focus-ring">
+                    <Button
+                      size="lg"
+                      variant="primary"
+                      fullWidth
+                      leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      Upload a video
+                    </Button>
+                  </Link>
                   <Link href="/projects" className="rounded-[12px] rc-focus-ring">
                     <Button
                       size="lg"
@@ -567,29 +550,6 @@ export function LandingPage() {
           </div>
         </div>
       </footer>
-
-      {/* Upload Modal */}
-      <Modal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        title="Upload a video"
-        description="Select a local recording or try the sample clip to generate editable 9:16 reels."
-        size="lg"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setUploadOpen(false)}>
-              Close
-            </Button>
-            <Link href="/projects">
-              <Button variant="secondary" rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}>
-                View Projects & Reels
-              </Button>
-            </Link>
-          </>
-        }
-      >
-        <VideoUploadZone />
-      </Modal>
     </div>
   );
 }

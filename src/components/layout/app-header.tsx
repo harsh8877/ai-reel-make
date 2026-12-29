@@ -91,7 +91,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
               Upload a video
             </Button>
           ) : (
-            <Link href="/?upload=1" className="hidden sm:inline-flex rounded-[12px] rc-focus-ring">
+            <Link href="/upload" className="hidden sm:inline-flex rounded-[12px] rc-focus-ring">
               <Button
                 size="sm"
                 variant="primary"
@@ -170,7 +170,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                     Upload a video
                   </Button>
                 ) : (
-                  <Link href="/?upload=1" onClick={() => setMobileOpen(false)} className="block">
+                  <Link href="/upload" onClick={() => setMobileOpen(false)} className="block">
                     <Button
                       fullWidth
                       size="md"

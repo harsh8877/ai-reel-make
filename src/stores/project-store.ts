@@ -22,6 +22,7 @@ const SEED_REELS: ReelClip[] = [
     projectId: SEED_PROJECT.id,
     title: "The 3-Second Retention Rule",
     hookQuote: "Most creators lose 70% of viewers before the first breath.",
+    whyThisMoment: "Bold contrarian claim in the opening line with sharp vocal lift.",
     viralScore: 96,
     startSec: 184,
     endSec: 226,
@@ -44,6 +45,7 @@ const SEED_REELS: ReelClip[] = [
     projectId: SEED_PROJECT.id,
     title: "Why Minimal Editing Wins",
     hookQuote: "Every cut needs a reason—otherwise it kills momentum.",
+    whyThisMoment: "Tight standalone takeaway with a crisp pause before the punchline.",
     viralScore: 91,
     startSec: 642,
     endSec: 681,
@@ -65,6 +67,7 @@ const SEED_REELS: ReelClip[] = [
     projectId: SEED_PROJECT.id,
     title: "Framing Talking Heads for 9:16",
     hookQuote: "Keep eyes on the upper third so captions never fight the face.",
+    whyThisMoment: "Practical tip that viewers tend to bookmark and rewatch.",
     viralScore: 88,
     startSec: 1210,
     endSec: 1258,
@@ -86,6 +89,7 @@ const SEED_REELS: ReelClip[] = [
     projectId: SEED_PROJECT.id,
     title: "Turning One Pod Into 12 Posts",
     hookQuote: "Record once at high intent, then distribute across every feed.",
+    whyThisMoment: "Clear workflow summary with strong closing energy for looping.",
     viralScore: 84,
     startSec: 1945,
     endSec: 1982,
@@ -110,11 +114,14 @@ interface ProjectStoreState {
   activeProjectId: string;
   setActiveProject: (projectId: string) => void;
   addUploadedProject: (file: File, videoObjectUrl: string, durationSec: number) => SourceProject;
+  addProjectWithReels: (project: SourceProject, reels: ReelClip[]) => void;
   updateProjectProgress: (projectId: string, progress: number, status: SourceProject["status"]) => void;
   updateReelSettings: (
     reelId: string,
     patch: Partial<Pick<ReelClip, "title" | "captionStyle" | "volume" | "zoom" | "status">>
   ) => void;
+  deleteReel: (reelId: string) => ReelClip | undefined;
+  restoreReel: (reel: ReelClip) => void;
   getReelById: (reelId: string) => ReelClip | undefined;
 }
 
@@ -149,6 +156,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     return newProject;
   },
+  addProjectWithReels: (project, reels) => {
+    set((state) => ({
+      projects: [project, ...state.projects.filter((p) => p.id !== project.id)],
+      reels: [...reels, ...state.reels.filter((r) => r.projectId !== project.id)],
+      activeProjectId: project.id,
+    }));
+  },
   updateProjectProgress: (projectId, progress, status) => {
     set((state) => {
       const updatedProjects = state.projects.map((p) =>
@@ -179,6 +193,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
           projectId,
           title: `${safeTitle} — Opening Hook`,
           hookQuote: "Strong vocal energy peak detected within the first segment.",
+          whyThisMoment: "Immediate energy peak gives the opening seconds strong forward pull.",
           viralScore: 94,
           startSec: 12,
           endSec: 46,
@@ -200,6 +215,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
           projectId,
           title: `${safeTitle} — Key Takeaway`,
           hookQuote: "Concise punchline with high audience-share potential.",
+          whyThisMoment: "Self-contained explanation with a clear takeaway and tight pacing.",
           viralScore: 89,
           startSec: 78,
           endSec: 118,
@@ -220,6 +236,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
           projectId,
           title: `${safeTitle} — Closing Callout`,
           hookQuote: "Tight ending beat ideal for looping Shorts and Reels.",
+          whyThisMoment: "Clean cadence at the end makes this segment loop naturally.",
           viralScore: 85,
           startSec: 145,
           endSec: 179,
@@ -247,6 +264,30 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
     set((state) => ({
       reels: state.reels.map((r) => (r.id === reelId ? { ...r, ...patch } : r)),
     }));
+  },
+  deleteReel: (reelId) => {
+    const target = get().reels.find((r) => r.id === reelId);
+    if (!target) return undefined;
+    set((state) => ({
+      reels: state.reels.filter((r) => r.id !== reelId),
+      projects: state.projects.map((p) =>
+        p.id === target.projectId
+          ? { ...p, reelsCount: Math.max(0, p.reelsCount - 1) }
+          : p
+      ),
+    }));
+    return target;
+  },
+  restoreReel: (reel) => {
+    set((state) => {
+      if (state.reels.some((r) => r.id === reel.id)) return state;
+      return {
+        reels: [reel, ...state.reels],
+        projects: state.projects.map((p) =>
+          p.id === reel.projectId ? { ...p, reelsCount: p.reelsCount + 1 } : p
+        ),
+      };
+    });
   },
   getReelById: (reelId) => get().reels.find((r) => r.id === reelId),
 }));

@@ -15,6 +15,8 @@ export interface ReelClip {
   projectId: string;
   title: string;
   hookQuote: string;
+  whyThisMoment: string;
+  thumbnailUrl?: string;
   viralScore: number;
   startSec: number;
   endSec: number;
@@ -40,5 +42,6 @@ export interface SourceProject {
   status: "idle" | "uploading" | "analyzing" | "ready" | "error";
   progress: number;
   videoObjectUrl?: string;
+  thumbnailUrl?: string;
   reelsCount: number;
 }
