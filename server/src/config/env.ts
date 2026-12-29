@@ -1,0 +1,74 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(4000),
+  CORS_ORIGINS: z.string().default("http://localhost:3000"),
+
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+
+  FIREBASE_PROJECT_ID: z.string().min(1, "FIREBASE_PROJECT_ID is required"),
+  FIREBASE_CLIENT_EMAIL: z.string().email("FIREBASE_CLIENT_EMAIL must be a valid email"),
+  FIREBASE_PRIVATE_KEY: z.string().min(1, "FIREBASE_PRIVATE_KEY is required"),
+
+  R2_ACCOUNT_ID: z.string().min(1, "R2_ACCOUNT_ID is required"),
+  R2_ACCESS_KEY_ID: z.string().min(1, "R2_ACCESS_KEY_ID is required"),
+  R2_SECRET_ACCESS_KEY: z.string().min(1, "R2_SECRET_ACCESS_KEY is required"),
+  R2_BUCKET_NAME: z.string().min(1, "R2_BUCKET_NAME is required"),
+  R2_PRESIGN_EXPIRES_SEC: z.coerce.number().int().min(60).max(3600).default(900),
+
+  MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+  MAX_DURATION_SEC: z.coerce.number().positive().default(600),
+  DAILY_UPLOAD_LIMIT: z.coerce.number().int().positive().default(10),
+
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(120),
+  UPLOAD_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(20),
+
+  // Optional explicit path to ffprobe/ffmpeg binaries
+  FFPROBE_PATH: z.string().default("ffprobe"),
+  FFMPEG_PATH: z.string().default("ffmpeg"),
+
+  // Redis / BullMQ
+  REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+  EXPORT_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+
+  // Remotion Export & 7-Day R2 Retention
+  REMOTION_ENTRY_PATH: z.string().optional(),
+  EXPORT_RETENTION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  EXPORT_DOWNLOAD_EXPIRES_SEC: z.coerce.number().int().min(300).max(86400).default(3600),
+
+  // AI Providers (behind interfaces)
+  AI_PROVIDER_MODE: z.enum(["live", "mock"]).default("live"),
+  WHISPER_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+  WHISPER_API_KEY: z.string().optional(),
+  WHISPER_MODEL: z.string().default("whisper-1"),
+  LLM_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().default("gpt-4o-mini"),
+});
+
+export type EnvConfig = z.infer<typeof envSchema>;
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error("Invalid environment variables:", parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+export const env: EnvConfig = parsed.data;
+
+export const ALLOWED_ORIGINS: string[] = env.CORS_ORIGINS.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+export const ALLOWED_VIDEO_MIME_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+] as const;
+
+export const ALLOWED_VIDEO_EXTENSIONS = [".mp4", ".mov", ".webm"] as const;

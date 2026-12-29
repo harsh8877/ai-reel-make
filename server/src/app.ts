@@ -1,0 +1,63 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { ALLOWED_ORIGINS, env } from "./config/env.js";
+import { globalRateLimiter } from "./middleware/rate-limit.js";
+import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { healthRouter } from "./routes/health.routes.js";
+import { projectRouter } from "./routes/project.routes.js";
+import { jobRouter } from "./routes/job.routes.js";
+import { clipRouter } from "./routes/clip.routes.js";
+
+export function createApp(): express.Express {
+  const app = express();
+
+  app.set("trust proxy", 1);
+
+  // Security headers
+  app.use(helmet());
+
+  // Strict CORS allowlist
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
+      credentials: true,
+      exposedHeaders: [
+        "X-Daily-Upload-Limit",
+        "X-Daily-Upload-Remaining",
+        "RateLimit-Limit",
+        "RateLimit-Remaining",
+      ],
+    })
+  );
+
+  // Body parsing with conservative size cap (video uploads bypass Express via R2 presigned URLs)
+  app.use(express.json({ limit: "2mb" }));
+
+  // Global rate limit
+  app.use(globalRateLimiter);
+
+  // Public health check
+  app.use("/health", healthRouter);
+
+  // Private authenticated routes (Firebase ID token verified inside each router)
+  app.use("/api/projects", projectRouter);
+  app.use("/api/jobs", jobRouter);
+  app.use("/api/clips", clipRouter);
+
+  // 404 + central error handler
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  if (env.NODE_ENV !== "test") {
+    console.log(`[app] Express initialized (CORS: ${ALLOWED_ORIGINS.join(", ")})`);
+  }
+
+  return app;
+}

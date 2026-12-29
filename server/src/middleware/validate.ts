@@ -1,0 +1,30 @@
+import type { RequestHandler } from "express";
+import type { ZodTypeAny } from "zod";
+
+interface ValidateSchemas {
+  body?: ZodTypeAny;
+  params?: ZodTypeAny;
+  query?: ZodTypeAny;
+}
+
+/**
+ * Validates Express request body, params, and query against Zod schemas.
+ */
+export function validate(schemas: ValidateSchemas): RequestHandler {
+  return (req, _res, next) => {
+    try {
+      if (schemas.params) {
+        req.params = schemas.params.parse(req.params);
+      }
+      if (schemas.query) {
+        req.query = schemas.query.parse(req.query);
+      }
+      if (schemas.body) {
+        req.body = schemas.body.parse(req.body);
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}

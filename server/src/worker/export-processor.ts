@@ -1,0 +1,191 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { Job as BullJob } from "bullmq";
+import { bundle } from "@remotion/bundler";
+import { renderMedia, selectComposition } from "@remotion/renderer";
+import { env } from "../config/env.js";
+import { uploadFileToR2 } from "../config/r2.js";
+import { Clip } from "../models/Clip.js";
+import { Job } from "../models/Job.js";
+import type { ExportClipJobData } from "./queue.js";
+
+const COMPOSITION_ID = "ReelCraftExport";
+let cachedBundleLocation: string | null = null;
+
+function resolveEntryPoint(): string {
+  if (env.REMOTION_ENTRY_PATH) {
+    return path.resolve(process.cwd(), env.REMOTION_ENTRY_PATH);
+  }
+  return path.resolve(process.cwd(), "../src/remotion/index.ts");
+}
+
+function resolveProjectSrcAlias(): string {
+  const entry = resolveEntryPoint();
+  // `.../src/remotion/index.ts` -> `.../src`
+  return path.resolve(path.dirname(entry), "..");
+}
+
+async function getOrCreateBundle(): Promise<string> {
+  if (cachedBundleLocation) {
+    return cachedBundleLocation;
+  }
+
+  const entryPoint = resolveEntryPoint();
+  const srcDir = resolveProjectSrcAlias();
+
+  cachedBundleLocation = await bundle({
+    entryPoint,
+    webpackOverride: (config) => ({
+      ...config,
+      resolve: {
+        ...config.resolve,
+        alias: {
+          ...(config.resolve?.alias ?? {}),
+          "@": srcDir,
+        },
+      },
+    }),
+  });
+
+  return cachedBundleLocation;
+}
+
+async function reportExportProgress(
+  bullJob: BullJob<ExportClipJobData>,
+  jobDocId: string,
+  step: "bundling" | "rendering" | "export_upload" | "done",
+  progress: number,
+  message: string,
+  extra?: Record<string, unknown>
+): Promise<void> {
+  await bullJob.updateProgress(progress);
+  await Job.findByIdAndUpdate(jobDocId, {
+    $set: {
+      status: progress >= 100 ? "completed" : "processing",
+      step,
+      progress,
+      message,
+      ...(progress >= 100 ? { completedAt: new Date() } : {}),
+      ...(extra ?? {}),
+    },
+  });
+}
+
+/**
+ * Renders the saved EditDoc using the shared `ReelCraftExport` Remotion composition at 1080×1920,
+ * uploads the MP4 to Cloudflare R2, sets a 7-day `expiresAt`, and cleans up temp files.
+ */
+export async function processExportJob(
+  bullJob: BullJob<ExportClipJobData>
+): Promise<{ outputKey: string; expiresAt: string }> {
+  const { jobDocId, clipId, userId } = bullJob.data;
+
+  const clip = await Clip.findOne({ _id: clipId, userId });
+  if (!clip) {
+    throw new Error(`Clip "${clipId}" not found for user "${userId}"`);
+  }
+
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `reelcraft-export-${clipId}-`));
+  const outputPath = path.join(tempDir, `${clipId}.mp4`);
+  const outputKey = `exports/${userId}/${clipId}/${jobDocId}.mp4`;
+
+  try {
+    await reportExportProgress(
+      bullJob,
+      jobDocId,
+      "bundling",
+      8,
+      "Preparing 1080×1920 Remotion composition…"
+    );
+
+    const serveUrl = await getOrCreateBundle();
+    const inputProps = {
+      doc: clip.editDoc,
+      title: clip.title,
+      hookQuote: clip.editDoc.words.map((w) => w.text).join(" "),
+    };
+
+    const composition = await selectComposition({
+      serveUrl,
+      id: COMPOSITION_ID,
+      inputProps,
+    });
+
+    await reportExportProgress(
+      bullJob,
+      jobDocId,
+      "rendering",
+      15,
+      `Rendering ${composition.durationInFrames} frames at 1080×1920 (30 fps)…`
+    );
+
+    let lastReportedPct = 15;
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "h264",
+      outputLocation: outputPath,
+      inputProps,
+      onProgress: ({ progress }) => {
+        const mapped = Math.round(15 + progress * 73);
+        if (mapped >= lastReportedPct + 3 || mapped >= 88) {
+          lastReportedPct = mapped;
+          void reportExportProgress(
+            bullJob,
+            jobDocId,
+            "rendering",
+            mapped,
+            `Rendering 1080×1920 video… ${Math.round(progress * 100)}%`
+          );
+        }
+      },
+    });
+
+    await reportExportProgress(
+      bullJob,
+      jobDocId,
+      "export_upload",
+      92,
+      "Uploading rendered MP4 to Cloudflare R2…"
+    );
+
+    await uploadFileToR2(outputPath, outputKey, "video/mp4");
+
+    const expiresAt = new Date(
+      Date.now() + env.EXPORT_RETENTION_DAYS * 24 * 60 * 60 * 1000
+    );
+
+    clip.status = "exported";
+    await clip.save();
+
+    await reportExportProgress(
+      bullJob,
+      jobDocId,
+      "done",
+      100,
+      `Export ready. Download link and file expire in ${env.EXPORT_RETENTION_DAYS} days.`,
+      { outputKey, expiresAt }
+    );
+
+    return { outputKey, expiresAt: expiresAt.toISOString() };
+  } catch (err) {
+    const isFinalAttempt = bullJob.attemptsMade + 1 >= (bullJob.opts.attempts ?? 1);
+    const errorMessage = err instanceof Error ? err.message : "Export render failed";
+
+    await Job.findByIdAndUpdate(jobDocId, {
+      $set: {
+        status: isFinalAttempt ? "failed" : "queued",
+        errorMessage,
+        message: isFinalAttempt
+          ? "Export failed after retries."
+          : `Export attempt ${bullJob.attemptsMade + 1} failed — retrying…`,
+        ...(isFinalAttempt ? { completedAt: new Date() } : {}),
+      },
+    });
+
+    throw err;
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

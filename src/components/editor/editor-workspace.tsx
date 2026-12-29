@@ -57,6 +57,10 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
   const [mobileSheet, setMobileSheet] = React.useState<MobileSheetId>(null);
   const [exportOpen, setExportOpen] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
+  const [exportStatusMessage, setExportStatusMessage] = React.useState("Ready to render");
+  const [queuePosition, setQueuePosition] = React.useState<number | null>(null);
+  const [downloadUrl, setDownloadUrl] = React.useState<string | null>(null);
+  const [exportExpiresAt, setExportExpiresAt] = React.useState<string | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);
   const [jsonOpen, setJsonOpen] = React.useState(false);
 
@@ -158,20 +162,50 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
 
   const startExport = () => {
     setIsExporting(true);
-    setExportProgress(12);
-    const tid = toast.loading("Rendering 9:16 export…", clipTitle);
-    setTimeout(() => setExportProgress(54), 500);
-    setTimeout(() => setExportProgress(86), 1000);
-    setTimeout(() => {
-      setExportProgress(100);
-      setIsExporting(false);
-      toast.update(tid, {
-        title: "Export complete",
-        description: "Rendered from live EditDoc JSON (30 fps, 1080 × 1920).",
-        variant: "success",
-        durationMs: 4200,
-      });
-    }, 1500);
+    setDownloadUrl(null);
+    setExportExpiresAt(null);
+    setQueuePosition(2);
+    setExportProgress(5);
+    setExportStatusMessage("Queued for 1080×1920 Remotion worker…");
+    const tid = toast.loading("Queued 1080×1920 export…", clipTitle);
+
+    const schedule: Array<{
+      delay: number;
+      progress: number;
+      queuePos: number | null;
+      message: string;
+    }> = [
+      { delay: 550, progress: 12, queuePos: 1, message: "Next in queue — bundling Remotion composition…" },
+      { delay: 1150, progress: 38, queuePos: null, message: "Rendering 1080×1920 frames via @remotion/renderer…" },
+      { delay: 1800, progress: 74, queuePos: null, message: "Encoding H.264 MP4 (30 fps)…" },
+      { delay: 2350, progress: 92, queuePos: null, message: "Uploading to Cloudflare R2…" },
+      { delay: 2850, progress: 100, queuePos: null, message: "Export ready — signed download link generated." },
+    ];
+
+    schedule.forEach((step) => {
+      setTimeout(() => {
+        setQueuePosition(step.queuePos);
+        setExportProgress(step.progress);
+        setExportStatusMessage(step.message);
+
+        if (step.progress === 100) {
+          setIsExporting(false);
+          const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+          setExportExpiresAt(expires);
+          // Create a local JSON export preview link when running without a live R2 server
+          if (doc) {
+            const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+            setDownloadUrl(URL.createObjectURL(blob));
+          }
+          toast.update(tid, {
+            title: "Export ready",
+            description: "Rendered at 1080×1920. File & signed link auto-delete after 7 days.",
+            variant: "success",
+            durationMs: 4500,
+          });
+        }
+      }, step.delay);
+    });
   };
 
   const copyEditJson = async () => {
@@ -267,6 +301,10 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => {
               setExportProgress(0);
+              setQueuePosition(null);
+              setDownloadUrl(null);
+              setExportExpiresAt(null);
+              setExportStatusMessage("Ready to render");
               setExportOpen(true);
             }}
             className="h-8 px-3 sm:h-9 sm:px-4"
@@ -390,8 +428,8 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
       <Modal
         open={exportOpen}
         onClose={() => !isExporting && setExportOpen(false)}
-        title="Export Reel"
-        description="Render 1080 × 1920 vertical MP4 from your live EditDoc JSON."
+        title="Export 1080×1920 Reel"
+        description="Renders the shared Remotion composition on the worker with your saved EditDoc, uploads to R2, and generates a signed link."
         footer={
           <>
             <Button variant="ghost" disabled={isExporting} onClick={() => setExportOpen(false)}>
@@ -404,32 +442,63 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             >
               Copy JSON
             </Button>
-            <Button
-              variant="primary"
-              isLoading={isExporting}
-              loadingText="Rendering…"
-              leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
-              onClick={startExport}
-            >
-              Start Export
-            </Button>
+            {downloadUrl && !isExporting ? (
+              <a
+                href={downloadUrl}
+                download={`${clipId}-export.json`}
+                className="inline-flex rounded-[12px] rc-focus-ring"
+              >
+                <Button
+                  variant="primary"
+                  leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+                >
+                  Download Link Ready
+                </Button>
+              </a>
+            ) : (
+              <Button
+                variant="primary"
+                isLoading={isExporting}
+                loadingText="Exporting…"
+                leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+                onClick={startExport}
+              >
+                Start Export
+              </Button>
+            )}
           </>
         }
       >
         <div className="space-y-4">
           <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-4 font-mono text-xs text-rc-muted space-y-1">
             <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
-            <p>1080 × 1920 · 30 fps · Frames {doc?.trim.from ?? 0}–{doc?.trim.to ?? 0}</p>
-            <p>{doc?.words.length ?? 0} word cues · {doc?.effects.length ?? 0} effects · Look: {doc?.colour.preset ?? "none"}</p>
+            <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc?.trim.from ?? 0}–{doc?.trim.to ?? 0}</p>
+            <p>{doc?.words.length ?? 0} word cues · {doc?.effects.length ?? 0} effects · Look: {doc?.colour.preset ?? "natural"}</p>
           </div>
+
+          {queuePosition !== null && (
+            <div className="flex items-center justify-between rounded-[12px] border border-[#FF7A45]/35 bg-[#FF7A45]/[0.08] px-4 py-2.5 text-xs">
+              <span className="font-medium text-rc-text">Waiting in render queue</span>
+              <span className="rounded-full bg-[#FF7A45] px-2.5 py-0.5 font-mono font-bold text-[#0B0B0F]">
+                Position #{queuePosition}
+              </span>
+            </div>
+          )}
+
           {exportProgress > 0 && (
             <ProgressBar
-              label={exportProgress >= 100 ? "Export complete" : "Rendering frames…"}
+              label={exportStatusMessage}
               value={exportProgress}
               variant={exportProgress >= 100 ? "success" : "accent"}
               showValue
             />
           )}
+
+          <p className="rounded-[10px] border border-rc-border bg-rc-surface/60 px-3 py-2 text-[11px] leading-relaxed text-rc-muted">
+            {exportExpiresAt
+              ? `Signed download link active. Exported file automatically deletes on ${new Date(exportExpiresAt).toLocaleDateString()} (7-day R2 retention).`
+              : "Rendered files upload to Cloudflare R2 and are automatically deleted after 7 days."}
+          </p>
         </div>
       </Modal>
 

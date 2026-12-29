@@ -1,0 +1,114 @@
+import { Queue } from "bullmq";
+import { Redis } from "ioredis";
+import { env } from "../config/env.js";
+
+export const REEL_QUEUE_NAME = "reel-processing";
+export const EXPORT_QUEUE_NAME = "reel-export";
+
+export interface ReelProcessingJobData {
+  jobDocId: string;
+  projectId: string;
+  userId: string;
+}
+
+export interface ExportClipJobData {
+  jobDocId: string;
+  projectId: string;
+  clipId: string;
+  userId: string;
+}
+
+/**
+ * BullMQ requires `maxRetriesPerRequest: null` on the Redis client connection.
+ */
+export function createRedisConnection(): Redis {
+  return new Redis(env.REDIS_URL, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  });
+}
+
+let reelQueueInstance: Queue<ReelProcessingJobData> | null = null;
+let exportQueueInstance: Queue<ExportClipJobData> | null = null;
+
+export function getReelQueue(): Queue<ReelProcessingJobData> {
+  if (!reelQueueInstance) {
+    reelQueueInstance = new Queue<ReelProcessingJobData>(REEL_QUEUE_NAME, {
+      connection: createRedisConnection(),
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: {
+          type: "exponential",
+          delay: 3000,
+        },
+        removeOnComplete: { age: 24 * 3600, count: 500 },
+        removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
+      },
+    });
+  }
+  return reelQueueInstance;
+}
+
+export function getExportQueue(): Queue<ExportClipJobData> {
+  if (!exportQueueInstance) {
+    exportQueueInstance = new Queue<ExportClipJobData>(EXPORT_QUEUE_NAME, {
+      connection: createRedisConnection(),
+      defaultJobOptions: {
+        attempts: 2,
+        backoff: {
+          type: "exponential",
+          delay: 4000,
+        },
+        removeOnComplete: { age: 24 * 3600, count: 500 },
+        removeOnFail: { age: 7 * 24 * 3600, count: 1000 },
+      },
+    });
+  }
+  return exportQueueInstance;
+}
+
+/**
+ * Enqueues a confirmed video upload for background ingest & reel creation.
+ */
+export async function enqueueProcessingJob(data: ReelProcessingJobData): Promise<void> {
+  await getReelQueue().add("process-video", data, {
+    jobId: data.jobDocId,
+  });
+}
+
+/**
+ * Enqueues a clip export job rendered via `@remotion/renderer` and returns its 1-based queue position.
+ */
+export async function enqueueExportJob(
+  data: ExportClipJobData
+): Promise<{ queuePosition: number }> {
+  const queue = getExportQueue();
+  await queue.add("export-clip", data, {
+    jobId: data.jobDocId,
+  });
+  const position = await getExportQueuePosition(data.jobDocId);
+  return { queuePosition: position ?? 1 };
+}
+
+/**
+ * Returns the 1-based position of an export job among waiting/delayed jobs, or null if active/done.
+ */
+export async function getExportQueuePosition(jobDocId: string): Promise<number | null> {
+  try {
+    const queue = getExportQueue();
+    const waitingJobs = await queue.getJobs(["waiting", "delayed"], 0, 200, true);
+    const index = waitingJobs.findIndex((j) => j?.id === jobDocId);
+    return index >= 0 ? index + 1 : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function closeQueue(): Promise<void> {
+  await Promise.allSettled([
+    reelQueueInstance?.close(),
+    exportQueueInstance?.close(),
+  ]);
+  reelQueueInstance = null;
+  exportQueueInstance = null;
+}

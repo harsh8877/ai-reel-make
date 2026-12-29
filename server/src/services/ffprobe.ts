@@ -1,0 +1,104 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { env } from "../config/env.js";
+import { AppError } from "../middleware/error-handler.js";
+
+const execFileAsync = promisify(execFile);
+
+export interface MediaProbeResult {
+  durationSec: number;
+  width?: number;
+  height?: number;
+  resolution?: string;
+  formatName?: string;
+}
+
+interface FfprobeStream {
+  codec_type?: string;
+  width?: number;
+  height?: number;
+}
+
+interface FfprobeJson {
+  format?: {
+    duration?: string;
+    format_name?: string;
+  };
+  streams?: FfprobeStream[];
+}
+
+/**
+ * Runs `ffprobe` against a short-lived presigned R2 GET URL to verify duration and video stream metadata.
+ */
+export async function probeMediaDuration(sourceUrl: string): Promise<MediaProbeResult> {
+  let stdout = "";
+  try {
+    const result = await execFileAsync(
+      env.FFPROBE_PATH,
+      [
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        sourceUrl,
+      ],
+      {
+        timeout: 20_000,
+        maxBuffer: 2 * 1024 * 1024,
+      }
+    );
+    stdout = result.stdout;
+  } catch (err) {
+    const nodeErr = err as NodeJS.ErrnoException;
+    if (nodeErr.code === "ENOENT") {
+      throw new AppError(
+        500,
+        "FFPROBE_MISSING",
+        `ffprobe binary not found at "${env.FFPROBE_PATH}". Install ffmpeg/ffprobe or set FFPROBE_PATH.`
+      );
+    }
+    throw new AppError(
+      400,
+      "UNREADABLE_MEDIA",
+      "ffprobe could not inspect the uploaded video. Verify it is a valid MP4, MOV, or WebM file."
+    );
+  }
+
+  let parsed: FfprobeJson;
+  try {
+    parsed = JSON.parse(stdout) as FfprobeJson;
+  } catch {
+    throw new AppError(500, "FFPROBE_PARSE_ERROR", "Failed to parse ffprobe output");
+  }
+
+  const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
+  if (!videoStream) {
+    throw new AppError(
+      400,
+      "NO_VIDEO_STREAM",
+      "Uploaded file does not contain a valid video stream"
+    );
+  }
+
+  const durationSec = Number(parsed.format?.duration);
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    throw new AppError(
+      400,
+      "INVALID_DURATION",
+      "Could not determine a valid duration for the uploaded video"
+    );
+  }
+
+  const width = videoStream.width;
+  const height = videoStream.height;
+
+  return {
+    durationSec: Number(durationSec.toFixed(2)),
+    width,
+    height,
+    resolution: width && height ? `${width} × ${height}` : undefined,
+    formatName: parsed.format?.format_name,
+  };
+}
