@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { getFirebaseAuth } from "../config/firebase.js";
-import { getNextUtcMidnight, User } from "../models/User.js";
+import { env } from "../config/env.js";
+import { getNextCreditCycleDate, getNextUtcMidnight, User } from "../models/User.js";
 import { AppError } from "./error-handler.js";
 
 /**
@@ -46,6 +47,9 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
       {
         $setOnInsert: {
           firebaseUid: decoded.uid,
+          plan: "free",
+          creditsBalance: env.FREE_MONTHLY_CREDITS,
+          creditsResetAt: getNextCreditCycleDate(),
           dailyUploadCount: 0,
           dailyResetAt: getNextUtcMidnight(),
         },

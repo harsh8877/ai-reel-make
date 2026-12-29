@@ -20,6 +20,7 @@ const SECTION_LINKS = [
 const APP_LINKS = [
   { href: "/projects", label: "Projects" },
   { href: "/generate", label: "Generate" },
+  { href: "/settings", label: "Account" },
   { href: "/styleguide", label: "Styleguide" },
 ] as const;
 
@@ -89,18 +90,24 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
         <div className="flex items-center gap-2">
           {user ? (
             <div className="hidden items-center gap-2 sm:flex">
-              {user.photoURL ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={user.photoURL}
-                  alt={user.displayName ?? user.email ?? "User avatar"}
-                  className="h-8 w-8 rounded-full border border-white/15 object-cover"
-                />
-              ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-rc-raised text-xs font-semibold text-rc-text">
-                  {(user.displayName ?? user.email ?? "U").slice(0, 1).toUpperCase()}
-                </span>
-              )}
+              <Link
+                href="/settings"
+                aria-label="Open account & billing settings"
+                className="rounded-full rc-focus-ring"
+              >
+                {user.photoURL ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName ?? user.email ?? "User avatar"}
+                    className="h-8 w-8 rounded-full border border-white/15 object-cover transition-transform hover:scale-105"
+                  />
+                ) : (
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-rc-raised text-xs font-semibold text-rc-text transition-colors hover:border-[#FF7A45]/50">
+                    {(user.displayName ?? user.email ?? "U").slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+              </Link>
               <Button
                 size="icon"
                 variant="ghost"

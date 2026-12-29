@@ -70,6 +70,11 @@ const generationSchema = new Schema(
       default: 0,
       min: 0,
     },
+    creditsCharged: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     /** True while this job's estimated cost is reserved in SpendLedger */
     costReserved: {
       type: Boolean,

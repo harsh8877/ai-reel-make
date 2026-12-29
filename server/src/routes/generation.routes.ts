@@ -24,6 +24,7 @@ import {
   reserveDailySpend,
 } from "../models/SpendLedger.js";
 import { checkPromptSafety } from "../services/safety-filter.js";
+import { consumeCredits, getCreditCosts, refundCredits } from "../services/plans.js";
 import {
   enqueueGenerationJob,
   getGenerationQueuePosition,
@@ -255,14 +256,27 @@ generationRouter.post(
       );
     }
 
-    // 4. Compute cost & reserve atomically in SpendLedger
+    // 4. Compute cost & deduct plan credits + reserve SpendLedger atomically
     const estimatedCostUsd =
       body.type === "video"
         ? roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * body.durationSec)
         : roundUsd(env.GEN_IMAGE_COST_USD);
 
+    const creditCost =
+      body.type === "video" ? getCreditCosts().generateVideo : getCreditCosts().generateImage;
+    await consumeCredits(
+      authUser.userId,
+      creditCost,
+      body.type === "video" ? "generate a video" : "generate an image"
+    );
+
     const dayKey = getUtcDayKey();
-    await reserveDailySpend({ userId, costUsd: estimatedCostUsd, dayKey });
+    try {
+      await reserveDailySpend({ userId, costUsd: estimatedCostUsd, dayKey });
+    } catch (err) {
+      await refundCredits(authUser.userId, creditCost);
+      throw err;
+    }
 
     const expiresAt = new Date(Date.now() + env.GEN_RETENTION_DAYS * 24 * 60 * 60 * 1000);
     let generation;
@@ -280,6 +294,7 @@ generationRouter.post(
         dayKey,
         estimatedCostUsd,
         actualCostUsd: 0,
+        creditsCharged: creditCost,
         costReserved: true,
         referenceImageKey: body.type === "image" ? body.referenceImageKey : undefined,
         referenceImageMimeType:
@@ -291,7 +306,10 @@ generationRouter.post(
         expiresAt,
       });
     } catch (err: unknown) {
-      await releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey });
+      await Promise.all([
+        releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey }),
+        refundCredits(authUser.userId, creditCost),
+      ]);
       // Handle MongoDB partial unique index race cleanly
       const mongoErr = err as { code?: number };
       if (mongoErr?.code === 11000) {
@@ -312,7 +330,10 @@ generationRouter.post(
       const signed = await attachSignedUrls(generation.toObject());
       res.status(202).json({ generation: signed, queuePosition });
     } catch (err) {
-      await releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey });
+      await Promise.all([
+        releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey }),
+        refundCredits(authUser.userId, creditCost),
+      ]);
       await Generation.updateOne(
         { _id: generation._id },
         {

@@ -66,6 +66,23 @@ const envSchema = z.object({
   GEN_SITE_DAILY_SPEND_LIMIT_USD: z.coerce.number().positive().default(25.0),
   GEN_RETENTION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   GEN_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+
+  // Plans, Credits & Storage Limits (enforced server-side)
+  FREE_MONTHLY_CREDITS: z.coerce.number().int().positive().default(20),
+  PRO_MONTHLY_CREDITS: z.coerce.number().int().positive().default(300),
+  FREE_STORAGE_LIMIT_BYTES: z.coerce.number().int().positive().default(2 * 1024 * 1024 * 1024), // 2 GB
+  PRO_STORAGE_LIMIT_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024 * 1024), // 50 GB
+  CREDIT_COST_UPLOAD_PROJECT: z.coerce.number().int().min(0).default(5),
+  CREDIT_COST_EXPORT_CLIP: z.coerce.number().int().min(0).default(2),
+  CREDIT_COST_GEN_IMAGE: z.coerce.number().int().min(0).default(2),
+  CREDIT_COST_GEN_VIDEO: z.coerce.number().int().min(0).default(10),
+
+  // Razorpay Checkout (Test Mode: rzp_test_...) & Verified Webhooks
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  RAZORPAY_PRO_AMOUNT_PAISE: z.coerce.number().int().positive().default(49900), // INR 499.00
+  RAZORPAY_PRO_CURRENCY: z.string().default("INR"),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

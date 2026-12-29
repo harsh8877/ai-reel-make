@@ -28,6 +28,12 @@ import { Project } from "../models/Project.js";
 import { Job } from "../models/Job.js";
 import { Clip } from "../models/Clip.js";
 import { probeMediaDuration } from "../services/ffprobe.js";
+import {
+  assertStorageQuota,
+  consumeCredits,
+  getCreditCosts,
+  refundCredits,
+} from "../services/plans.js";
 import { enqueueProcessingJob } from "../worker/queue.js";
 
 export const projectRouter = Router();
@@ -53,6 +59,11 @@ projectRouter.post(
     const authUser = req.authUser!;
     const body = req.body as CreateProjectBody;
 
+    // Enforce plan storage limit and deduct upload credits atomically on the server
+    await assertStorageQuota(authUser.userId, body.fileSizeBytes);
+    const uploadCreditCost = getCreditCosts().uploadProject;
+    await consumeCredits(authUser.userId, uploadCreditCost, "upload a video project");
+
     const projectId = new mongoose.Types.ObjectId();
     const safeFileName = sanitizeFileName(body.fileName);
     const r2Key = `uploads/${authUser.userId.toString()}/${projectId.toString()}/${safeFileName}`;
@@ -62,32 +73,44 @@ projectRouter.post(
       (body.fileName.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").trim() ||
         "Untitled Project");
 
-    const { uploadUrl, expiresInSec } = await createPresignedUploadUrl({
-      key: r2Key,
-      contentType: body.mimeType,
-      contentLength: body.fileSizeBytes,
-    });
+    let uploadUrl: string;
+    let expiresInSec: number;
+    let project;
+    let job;
 
-    const project = await Project.create({
-      _id: projectId,
-      userId: authUser.userId,
-      title: derivedTitle,
-      fileName: safeFileName,
-      mimeType: body.mimeType,
-      fileSizeBytes: body.fileSizeBytes,
-      r2Key,
-      status: "awaiting_upload",
-    });
+    try {
+      const presigned = await createPresignedUploadUrl({
+        key: r2Key,
+        contentType: body.mimeType,
+        contentLength: body.fileSizeBytes,
+      });
+      uploadUrl = presigned.uploadUrl;
+      expiresInSec = presigned.expiresInSec;
 
-    const job = await Job.create({
-      userId: authUser.userId,
-      projectId: project._id,
-      type: "ingest_and_generate",
-      status: "pending",
-      step: "uploading",
-      progress: 0,
-      message: "Waiting for direct upload to Cloudflare R2",
-    });
+      project = await Project.create({
+        _id: projectId,
+        userId: authUser.userId,
+        title: derivedTitle,
+        fileName: safeFileName,
+        mimeType: body.mimeType,
+        fileSizeBytes: body.fileSizeBytes,
+        r2Key,
+        status: "awaiting_upload",
+      });
+
+      job = await Job.create({
+        userId: authUser.userId,
+        projectId: project._id,
+        type: "ingest_and_generate",
+        status: "pending",
+        step: "uploading",
+        progress: 0,
+        message: "Waiting for direct upload to Cloudflare R2",
+      });
+    } catch (err) {
+      await refundCredits(authUser.userId, uploadCreditCost);
+      throw err;
+    }
 
     res.status(201).json({
       project,

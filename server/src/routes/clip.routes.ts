@@ -30,6 +30,7 @@ import {
 import { detectPausesAndFillers } from "../services/cleanup-detector.js";
 import { generateReelMetadataWithLlm } from "../services/metadata-generator.js";
 import { signEditDocMediaUrls } from "../services/asset-signer.js";
+import { consumeCredits, getCreditCosts, refundCredits } from "../services/plans.js";
 import type { EditDoc } from "../types/edit-doc.js";
 import { extractFilmstripThumbnails, cutVerticalCenterCrop, extractThumbnailJpg } from "../worker/ffmpeg.js";
 import { Clip } from "../models/Clip.js";
@@ -670,23 +671,35 @@ clipRouter.post(
       await clip.save();
     }
 
-    const job = await Job.create({
-      userId: authUser.userId,
-      projectId: clip.projectId,
-      clipId: clip._id,
-      type: "export_clip",
-      status: "queued",
-      step: "bundling",
-      progress: 0,
-      message: "Queued for 1080×1920 Remotion export",
-    });
+    // Enforce export credits atomically on the server
+    const exportCreditCost = getCreditCosts().exportClip;
+    await consumeCredits(authUser.userId, exportCreditCost, "export this reel");
 
-    const { queuePosition } = await enqueueExportJob({
-      jobDocId: job._id.toString(),
-      projectId: clip.projectId.toString(),
-      clipId: clip._id.toString(),
-      userId: authUser.userId.toString(),
-    });
+    let job;
+    let queuePosition: number;
+    try {
+      job = await Job.create({
+        userId: authUser.userId,
+        projectId: clip.projectId,
+        clipId: clip._id,
+        type: "export_clip",
+        status: "queued",
+        step: "bundling",
+        progress: 0,
+        message: "Queued for 1080×1920 Remotion export",
+      });
+
+      const enqueued = await enqueueExportJob({
+        jobDocId: job._id.toString(),
+        projectId: clip.projectId.toString(),
+        clipId: clip._id.toString(),
+        userId: authUser.userId.toString(),
+      });
+      queuePosition = enqueued.queuePosition;
+    } catch (err) {
+      await refundCredits(authUser.userId, exportCreditCost);
+      throw err;
+    }
 
     res.status(202).json({
       job,

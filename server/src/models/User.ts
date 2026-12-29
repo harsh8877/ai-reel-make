@@ -20,6 +20,24 @@ const userSchema = new Schema(
       type: String,
       trim: true,
     },
+    plan: {
+      type: String,
+      enum: ["free", "pro"],
+      default: "free",
+    },
+    planExpiresAt: {
+      type: Date,
+    },
+    creditsBalance: {
+      type: Number,
+      default: 20,
+      min: 0,
+    },
+    creditsResetAt: {
+      type: Date,
+      required: true,
+      default: () => getNextCreditCycleDate(),
+    },
     dailyUploadCount: {
       type: Number,
       default: 0,
@@ -45,6 +63,10 @@ const userSchema = new Schema(
 export function getNextUtcMidnight(): Date {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+export function getNextCreditCycleDate(from = new Date()): Date {
+  return new Date(from.getTime() + 30 * 24 * 60 * 60 * 1000);
 }
 
 export type UserRecord = InferSchemaType<typeof userSchema>;

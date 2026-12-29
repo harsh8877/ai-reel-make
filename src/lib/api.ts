@@ -851,3 +851,157 @@ export async function saveGenerationToAssets(id: string): Promise<ApiAsset> {
   );
   return data.asset;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Profile, Storage Usage, Delete Account & Razorpay Billing                  */
+/* -------------------------------------------------------------------------- */
+
+export interface CreditCosts {
+  uploadProject: number;
+  exportClip: number;
+  generateImage: number;
+  generateVideo: number;
+}
+
+export interface UserProfileResponse {
+  profile: {
+    id: string;
+    firebaseUid: string;
+    email: string;
+    displayName: string;
+    plan: "free" | "pro";
+    planName: string;
+    planExpiresAt: string | null;
+    creditsBalance: number;
+    monthlyCredits: number;
+    creditsResetAt: string;
+    createdAt: string;
+  };
+  storage: {
+    totalBytes: number;
+    projectsBytes: number;
+    assetsBytes: number;
+    generationsBytes: number;
+    projectCount: number;
+    clipCount: number;
+    assetCount: number;
+    generationCount: number;
+    limitBytes: number;
+    percentUsed: number;
+  };
+  creditCosts: CreditCosts;
+}
+
+export async function getUserProfile(): Promise<UserProfileResponse> {
+  return apiFetch<UserProfileResponse>("/api/users/me");
+}
+
+export async function updateUserProfile(displayName: string): Promise<{ displayName: string }> {
+  return apiFetch<{ displayName: string }>("/api/users/me", {
+    method: "PATCH",
+    body: JSON.stringify({ displayName }),
+  });
+}
+
+export async function deleteUserAccount(): Promise<{
+  deleted: boolean;
+  deletedFilesCount: number;
+}> {
+  return apiFetch("/api/users/me", {
+    method: "DELETE",
+    body: JSON.stringify({ confirm: "DELETE" }),
+  });
+}
+
+export interface BillingPlan {
+  id: "free" | "pro";
+  name: string;
+  pricePaise: number;
+  currency: string;
+  monthlyCredits: number;
+  storageLimitBytes: number;
+  billingCycleDays: number;
+  features: string[];
+}
+
+export interface BillingPlansResponse {
+  razorpay: {
+    configured: boolean;
+    testMode: boolean;
+    keyId: string | null;
+  };
+  plans: BillingPlan[];
+  creditCosts: CreditCosts;
+  current: {
+    plan: "free" | "pro";
+    planExpiresAt: string | null;
+    creditsBalance: number;
+    creditsResetAt: string;
+  };
+}
+
+export interface ApiBillingOrder {
+  _id: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  plan: "pro";
+  amount: number;
+  currency: string;
+  creditsGranted: number;
+  receipt: string;
+  status: "created" | "paid" | "failed" | "refunded";
+  verifiedBy?: "checkout" | "webhook";
+  failureReason?: string;
+  paidAt?: string;
+  createdAt: string;
+}
+
+export async function getBillingPlans(): Promise<BillingPlansResponse> {
+  return apiFetch<BillingPlansResponse>("/api/billing/plans");
+}
+
+export async function createBillingOrder(idempotencyKey: string): Promise<{
+  order: ApiBillingOrder;
+  reused: boolean;
+  razorpay: {
+    keyId: string | null;
+    orderId: string;
+    amount: number;
+    currency: string;
+    name: string;
+    description: string;
+  };
+}> {
+  return apiFetch("/api/billing/orders", {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": idempotencyKey,
+    },
+  });
+}
+
+export async function verifyBillingPayment(payload: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}): Promise<{
+  verified: boolean;
+  newlyActivated: boolean;
+  order: ApiBillingOrder;
+  account: {
+    plan: "free" | "pro";
+    planExpiresAt: string | null;
+    creditsBalance: number;
+    creditsResetAt: string | null;
+  };
+}> {
+  return apiFetch("/api/billing/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getBillingHistory(): Promise<ApiBillingOrder[]> {
+  const data = await apiFetch<{ orders: ApiBillingOrder[] }>("/api/billing/history");
+  return data.orders;
+}

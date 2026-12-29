@@ -6,6 +6,7 @@ import { env } from "../config/env.js";
 import { downloadR2ObjectToFile, uploadFileToR2 } from "../config/r2.js";
 import { Generation } from "../models/Generation.js";
 import { releaseDailySpend } from "../models/SpendLedger.js";
+import { refundCredits } from "../services/plans.js";
 import { generateImageWithGemini, generateVideoWithVeo } from "../services/gemini-media.js";
 import { SafetyBlockedError } from "../services/safety-filter.js";
 import { extractThumbnailJpg } from "./ffmpeg.js";
@@ -158,13 +159,16 @@ export async function processGenerationJob(
       : "Generation failed (spend refunded).";
     gen.completedAt = new Date();
 
-    // Release reserved spend since Google does not bill failed or safety-filtered outputs
+    // Release reserved spend and refund credits since Google does not bill failed/blocked outputs
     if (gen.costReserved) {
-      await releaseDailySpend({
-        userId,
-        costUsd: gen.estimatedCostUsd,
-        dayKey: gen.dayKey,
-      });
+      await Promise.all([
+        releaseDailySpend({
+          userId,
+          costUsd: gen.estimatedCostUsd,
+          dayKey: gen.dayKey,
+        }),
+        refundCredits(userId, gen.creditsCharged ?? 0),
+      ]);
       gen.costReserved = false;
       gen.actualCostUsd = 0;
     }

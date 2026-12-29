@@ -11,6 +11,7 @@ import { clipRouter } from "./routes/clip.routes.js";
 import { assetRouter } from "./routes/asset.routes.js";
 import { userRouter } from "./routes/user.routes.js";
 import { generationRouter } from "./routes/generation.routes.js";
+import { billingRouter, razorpayWebhookHandler } from "./routes/billing.routes.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -42,6 +43,13 @@ export function createApp(): express.Express {
     })
   );
 
+  // Razorpay verified webhook MUST receive raw unparsed bytes BEFORE express.json()
+  app.post(
+    "/api/billing/webhook",
+    express.raw({ type: "application/json" }),
+    razorpayWebhookHandler
+  );
+
   // Body parsing with conservative size cap (video uploads bypass Express via R2 presigned URLs)
   app.use(express.json({ limit: "2mb" }));
 
@@ -58,6 +66,7 @@ export function createApp(): express.Express {
   app.use("/api/assets", assetRouter);
   app.use("/api/users", userRouter);
   app.use("/api/generations", generationRouter);
+  app.use("/api/billing", billingRouter);
 
   // 404 + central error handler
   app.use(notFoundHandler);
