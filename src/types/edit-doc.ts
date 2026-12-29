@@ -29,7 +29,13 @@ export interface SubtitleStyleConfig {
   uppercase: boolean;
 }
 
-export type EffectType = "zoom-pulse" | "shake" | "vignette" | "glow" | "blur-intro";
+export type EffectType =
+  | "punch-zoom"
+  | "slow-zoom"
+  | "flash-transition"
+  | "bw-moment"
+  | "keyword-stack"
+  | "progress-bar";
 
 export interface EffectItem {
   id: string;
@@ -40,13 +46,15 @@ export interface EffectItem {
 }
 
 export type ColourPresetId =
-  | "none"
-  | "cinematic"
-  | "warm-film"
-  | "crisp-bw"
-  | "neon-night";
+  | "natural"
+  | "warm"
+  | "cool"
+  | "mono"
+  | "cinematic";
 
 export interface ColourGrading {
+  /** 0–100 blend strength toward the active colour preset. */
+  strength: number;
   /** 50–150, 100 = neutral */
   brightness: number;
   /** 50–150, 100 = neutral */

@@ -13,12 +13,12 @@ interface ChatMessage {
 }
 
 const QUICK_PROMPTS = [
-  "Use Bold Pop",
-  "Use Paper Label",
-  "Use Minimal Serif",
-  "Use Box Highlight",
-  "Apply Warm Film look",
-  "Add a zoom pulse",
+  "Add punch zoom",
+  "Add flash transition",
+  "Add keyword stack",
+  "Add B&W moment",
+  "Apply Warm colour",
+  "Apply Cinematic colour",
 ];
 
 export function ChatPanel() {
@@ -53,7 +53,7 @@ export function ChatPanel() {
     const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text: prompt };
     const lower = prompt.toLowerCase();
     let reply =
-      "Try asking for 'Bold Pop', 'Glow', 'Paper Label', 'Gradient', 'Minimal Serif', 'Box Highlight', 'Warm Film look', 'Add zoom pulse', or 'Make captions bigger'.";
+      "Try 'Add punch zoom', 'Add slow zoom', 'Add flash transition', 'Add B&W moment', 'Add keyword stack', 'Add progress bar', or colour presets 'Natural', 'Warm', 'Cool', 'Mono', 'Cinematic'.";
 
     if (lower.includes("bold pop") || lower.includes("uppercase")) {
       updateSubtitleStyle({ preset: "bold-pop", uppercase: true });
@@ -70,65 +70,87 @@ export function ChatPanel() {
     } else if (lower.includes("gradient")) {
       updateSubtitleStyle({ preset: "gradient", uppercase: false });
       reply = "Switched subtitles to Gradient.";
-    } else if (lower.includes("glow") && !lower.includes("overlay") && !lower.includes("effect")) {
+    } else if (lower.includes("glow")) {
       updateSubtitleStyle({ preset: "glow", uppercase: false });
       reply = "Switched subtitles to Glow.";
     } else if (lower.includes("bigger") || lower.includes("larger")) {
-      updateSubtitleStyle({ fontSize: Math.min(110, doc.subtitleStyle.fontSize + 12) });
-      reply = `Increased subtitle size to ${Math.min(110, doc.subtitleStyle.fontSize + 12)}px.`;
+      updateSubtitleStyle({ fontSize: Math.min(104, doc.subtitleStyle.fontSize + 12) });
+      reply = `Increased subtitle size to ${Math.min(104, doc.subtitleStyle.fontSize + 12)}px.`;
     } else if (lower.includes("smaller")) {
       updateSubtitleStyle({ fontSize: Math.max(36, doc.subtitleStyle.fontSize - 10) });
       reply = `Reduced subtitle size to ${Math.max(36, doc.subtitleStyle.fontSize - 10)}px.`;
     } else if (lower.includes("warm")) {
-      applyColourPreset("warm-film");
-      reply = "Applied the Warm Film colour preset.";
-    } else if (lower.includes("b&w") || lower.includes("black and white") || lower.includes("mono")) {
-      applyColourPreset("crisp-bw");
-      reply = "Applied the Crisp B&W colour preset.";
+      applyColourPreset("warm");
+      reply = "Applied the Warm colour preset.";
+    } else if (lower.includes("cool")) {
+      applyColourPreset("cool");
+      reply = "Applied the Cool colour preset.";
+    } else if (lower.includes("mono") || lower.includes("b&w colour")) {
+      applyColourPreset("mono");
+      reply = "Applied the Mono colour preset.";
     } else if (lower.includes("cinematic")) {
       applyColourPreset("cinematic");
-      reply = "Applied the Cinematic colour look.";
-    } else if (lower.includes("neon")) {
-      applyColourPreset("neon-night");
-      reply = "Applied the Neon Night colour grade.";
-    } else if (lower.includes("reset colour") || lower.includes("reset color")) {
-      applyColourPreset("none");
-      reply = "Reset colour grading back to Original.";
-    } else if (lower.includes("zoom")) {
+      reply = "Applied the Cinematic colour preset.";
+    } else if (lower.includes("natural") || lower.includes("reset colour") || lower.includes("reset color")) {
+      applyColourPreset("natural");
+      reply = "Reset colour preset back to Natural.";
+    } else if (lower.includes("punch zoom")) {
       addEffect({
-        id: `fx-zoom-chat-${Date.now()}`,
-        type: "zoom-pulse",
-        from: currentFrame,
-        to: Math.min(currentFrame + 90, totalFrames),
-        params: { intensity: 1.12 },
-      });
-      reply = `Added Zoom Pulse effect from frame ${currentFrame} to ${Math.min(currentFrame + 90, totalFrames)}.`;
-    } else if (lower.includes("glow")) {
-      addEffect({
-        id: `fx-glow-chat-${Date.now()}`,
-        type: "glow",
-        from: 0,
-        to: totalFrames,
-        params: { strength: 0.55 },
-      });
-      reply = "Added a Warm Glow overlay across the clip.";
-    } else if (lower.includes("remove shake") || lower.includes("clear camera shake")) {
-      const shakes = doc.effects.filter((fx) => fx.type === "shake");
-      if (shakes.length > 0) {
-        shakes.forEach((s) => removeEffect(s.id));
-        reply = `Removed ${shakes.length} camera shake effect${shakes.length > 1 ? "s" : ""}.`;
-      } else {
-        reply = "There are no camera shake effects currently applied.";
-      }
-    } else if (lower.includes("shake")) {
-      addEffect({
-        id: `fx-shake-chat-${Date.now()}`,
-        type: "shake",
+        id: `fx-punch-chat-${Date.now()}`,
+        type: "punch-zoom",
         from: currentFrame,
         to: Math.min(currentFrame + 60, totalFrames),
-        params: { amplitude: 10 },
+        params: { scale: 1.18 },
       });
-      reply = `Added Camera Shake from frame ${currentFrame} to ${Math.min(currentFrame + 60, totalFrames)}.`;
+      reply = `Added Punch Zoom from frame ${currentFrame} to ${Math.min(currentFrame + 60, totalFrames)}.`;
+    } else if (lower.includes("slow zoom")) {
+      addEffect({
+        id: `fx-slow-chat-${Date.now()}`,
+        type: "slow-zoom",
+        from: currentFrame,
+        to: Math.min(currentFrame + 150, totalFrames),
+        params: { endScale: 1.14 },
+      });
+      reply = `Added Slow Zoom from frame ${currentFrame} to ${Math.min(currentFrame + 150, totalFrames)}.`;
+    } else if (lower.includes("flash")) {
+      addEffect({
+        id: `fx-flash-chat-${Date.now()}`,
+        type: "flash-transition",
+        from: currentFrame,
+        to: Math.min(currentFrame + 18, totalFrames),
+        params: { intensity: 0.9, color: "#FFFFFF" },
+      });
+      reply = `Added Flash Transition at frame ${currentFrame}.`;
+    } else if (lower.includes("b&w") || lower.includes("black and white")) {
+      addEffect({
+        id: `fx-bw-chat-${Date.now()}`,
+        type: "bw-moment",
+        from: currentFrame,
+        to: Math.min(currentFrame + 90, totalFrames),
+        params: { amount: 1, contrast: 1.16 },
+      });
+      reply = `Added B&W Moment from frame ${currentFrame} to ${Math.min(currentFrame + 90, totalFrames)}.`;
+    } else if (lower.includes("keyword")) {
+      addEffect({
+        id: `fx-kw-chat-${Date.now()}`,
+        type: "keyword-stack",
+        from: currentFrame,
+        to: Math.min(currentFrame + 110, totalFrames),
+        params: { keywords: "HOOK,PACING,CLARITY", color: "#FF7A45" },
+      });
+      reply = `Added Keyword Stack from frame ${currentFrame} to ${Math.min(currentFrame + 110, totalFrames)}.`;
+    } else if (lower.includes("progress bar")) {
+      addEffect({
+        id: `fx-prog-chat-${Date.now()}`,
+        type: "progress-bar",
+        from: 0,
+        to: totalFrames,
+        params: { height: 14, color: "#FF7A45" },
+      });
+      reply = "Added Progress Bar across the full clip.";
+    } else if (lower.includes("clear effects")) {
+      doc.effects.forEach((fx) => removeEffect(fx.id));
+      reply = "Cleared all effects from the timeline.";
     } else if (lower.includes("trim")) {
       const match = lower.match(/(\d+)/);
       const frames = match ? Number(match[1]) : 30;

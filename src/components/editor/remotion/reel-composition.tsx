@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import type { EditDoc } from "@/types/edit-doc";
 import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subtitles";
+import { getEffectDefinition } from "./effects/registry";
 
 export interface ReelCompositionProps {
   doc: EditDoc;
@@ -12,63 +13,73 @@ export interface ReelCompositionProps {
 }
 
 /**
- * 1080×1920 vertical Remotion composition driven directly by the Zustand EditDoc JSON.
+ * 1080×1920 vertical Remotion composition driven strictly by EditDoc JSON.
  */
 export const ReelComposition: React.FC<ReelCompositionProps> = ({
   doc,
   title,
 }) => {
   const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
   const { trim, words, subtitleStyle, effects, colour, fps } = doc;
 
   const isOutsideTrim = frame < trim.from || frame >= trim.to;
 
-  // Evaluate active effects at the current frame
+  // Evaluate every registered effect strictly from EditDoc JSON
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
-  let blurPx = 0;
-  let vignetteStrength = 0;
-  let glowStrength = 0;
+  let fxGrayscale = 0;
+  let fxContrast = 1;
+  let fxBrightness = 1;
 
   for (const fx of effects) {
-    if (frame < fx.from || frame > fx.to) continue;
-    const dur = Math.max(1, fx.to - fx.from);
-    const localProgress = (frame - fx.from) / dur;
+    const def = getEffectDefinition(fx.type);
+    const out = def?.evaluate?.(fx, frame, durationInFrames);
+    if (!out) continue;
 
-    if (fx.type === "zoom-pulse") {
-      const intensity = Number(fx.params.intensity ?? 1.08);
-      const wave = Math.sin(localProgress * Math.PI);
-      scale *= interpolate(wave, [0, 1], [1, intensity]);
-    } else if (fx.type === "shake") {
-      const amp = Number(fx.params.amplitude ?? 12);
-      offsetX += Math.sin(frame * 1.9) * amp;
-      offsetY += Math.cos(frame * 2.3) * amp * 0.6;
-    } else if (fx.type === "vignette") {
-      vignetteStrength = Math.max(vignetteStrength, Number(fx.params.strength ?? 0.5));
-    } else if (fx.type === "glow") {
-      glowStrength = Math.max(glowStrength, Number(fx.params.strength ?? 0.45));
-    } else if (fx.type === "blur-intro") {
-      const maxBlur = Number(fx.params.blur ?? 14);
-      blurPx = Math.max(blurPx, interpolate(localProgress, [0, 1], [maxBlur, 0]));
+    if (out.transform?.scale !== undefined) scale *= out.transform.scale;
+    if (out.transform?.translateX !== undefined) offsetX += out.transform.translateX;
+    if (out.transform?.translateY !== undefined) offsetY += out.transform.translateY;
+
+    if (out.filter?.grayscale !== undefined) {
+      fxGrayscale = Math.max(fxGrayscale, out.filter.grayscale);
     }
+    if (out.filter?.contrast !== undefined) fxContrast *= out.filter.contrast;
+    if (out.filter?.brightness !== undefined) fxBrightness *= out.filter.brightness;
   }
 
-  // Compute CSS filter string from ColourGrading
-  const brightness = Math.max(0.2, (colour.brightness + colour.exposure * 0.7) / 100);
-  const contrast = Math.max(0.2, colour.contrast / 100);
-  const saturate = Math.max(0, colour.saturation / 100);
-  const sepia = colour.temperature > 0 ? colour.temperature / 140 : 0;
-  const hueRotate = colour.temperature < 0 ? colour.temperature * 0.8 : 0;
+  // Blend colour grading toward neutral (Natural) using doc.colour.strength (0–100%)
+  const blend = Math.min(1, Math.max(0, colour.strength / 100));
+  const lerpNeutral = (val: number, neutral: number) => neutral + (val - neutral) * blend;
 
-  const filterString = `brightness(${brightness.toFixed(2)}) contrast(${contrast.toFixed(2)}) saturate(${saturate.toFixed(2)}) sepia(${sepia.toFixed(2)}) hue-rotate(${hueRotate.toFixed(1)}deg)${blurPx > 0.2 ? ` blur(${blurPx.toFixed(1)}px)` : ""}`;
+  const blendedBrightness = lerpNeutral(colour.brightness, 100);
+  const blendedExposure = lerpNeutral(colour.exposure, 0);
+  const blendedContrast = lerpNeutral(colour.contrast, 100);
+  const blendedSaturation = lerpNeutral(colour.saturation, 100);
+  const blendedTemp = lerpNeutral(colour.temperature, 0);
+
+  const brightness = Math.max(0.2, ((blendedBrightness + blendedExposure * 0.7) / 100) * fxBrightness);
+  const contrast = Math.max(0.2, (blendedContrast / 100) * fxContrast);
+  const saturate = Math.max(0, blendedSaturation / 100);
+  const sepia = blendedTemp > 0 ? blendedTemp / 140 : 0;
+  const hueRotate = blendedTemp < 0 ? blendedTemp * 0.8 : 0;
+
+  const filterString = [
+    `brightness(${brightness.toFixed(2)})`,
+    `contrast(${contrast.toFixed(2)})`,
+    `saturate(${saturate.toFixed(2)})`,
+    fxGrayscale > 0.01 ? `grayscale(${Math.min(1, fxGrayscale).toFixed(2)})` : "",
+    sepia > 0.01 ? `sepia(${sepia.toFixed(2)})` : "",
+    Math.abs(hueRotate) > 0.1 ? `hue-rotate(${hueRotate.toFixed(1)}deg)` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   // Strict max 4 words per line based on current word timestamps
   const activeLine = getActiveWordLine(words, frame, MAX_WORDS_PER_LINE);
-  // Clamp vertical position inside 9:16 platform safe margins (top 20% to bottom 78%)
   const safePositionY = Math.min(78, Math.max(20, subtitleStyle.positionY));
 
-  // Subtle ambient orb drift
   const orbX = 50 + Math.sin(frame / 36) * 14;
   const orbY = 30 + Math.cos(frame / 48) * 10;
 
@@ -80,7 +91,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         overflow: "hidden",
       }}
     >
-      {/* Colour-graded & effect-transformed visual layer */}
+      {/* Colour-graded & effect-transformed main visual layer */}
       <AbsoluteFill
         style={{
           filter: filterString,
@@ -88,14 +99,12 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           transformOrigin: "center center",
         }}
       >
-        {/* Studio lighting gradients */}
         <AbsoluteFill
           style={{
             background: `radial-gradient(circle at ${orbX}% ${orbY}%, rgba(255,122,69,0.42) 0%, transparent 48%), radial-gradient(circle at ${100 - orbX}% 72%, rgba(255,61,119,0.34) 0%, transparent 50%), linear-gradient(180deg, #1A1A28 0%, #101018 55%, #0B0B0F 100%)`,
           }}
         />
 
-        {/* Subtle geometric studio grid */}
         <AbsoluteFill
           style={{
             backgroundImage:
@@ -105,7 +114,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           }}
         />
 
-        {/* Center framing reticle & abstract speaker silhouette */}
+        {/* Subject lock reticle & speaker silhouette */}
         <div
           style={{
             position: "absolute",
@@ -124,7 +133,6 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             background: "rgba(255,255,255,0.02)",
           }}
         >
-          {/* Head silhouette */}
           <div
             style={{
               width: 220,
@@ -136,7 +144,6 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
               boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
             }}
           />
-          {/* Shoulders silhouette */}
           <div
             style={{
               width: 440,
@@ -149,30 +156,9 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             }}
           />
         </div>
-
-        {/* Live glow overlay effect */}
-        {glowStrength > 0 && (
-          <AbsoluteFill
-            style={{
-              background: `radial-gradient(circle at 50% 44%, rgba(255,122,69,${(glowStrength * 0.45).toFixed(2)}) 0%, rgba(255,61,119,${(glowStrength * 0.25).toFixed(2)}) 35%, transparent 72%)`,
-              mixBlendMode: "screen",
-              pointerEvents: "none",
-            }}
-          />
-        )}
-
-        {/* Live vignette overlay effect */}
-        {vignetteStrength > 0 && (
-          <AbsoluteFill
-            style={{
-              background: `radial-gradient(circle at 50% 48%, transparent 40%, rgba(0,0,0,${Math.min(0.88, vignetteStrength).toFixed(2)}) 100%)`,
-              pointerEvents: "none",
-            }}
-          />
-        )}
       </AbsoluteFill>
 
-      {/* Top HUD inside frame */}
+      {/* Top HUD */}
       <div
         style={{
           position: "absolute",
@@ -215,7 +201,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         </div>
       </div>
 
-      {/* Live Word-by-Word Subtitles Layer — strictly inside 9:16 safe margins, max 4 words/line */}
+      {/* Live Subtitle Style Component inside 9:16 safe margins, max 4 words/line */}
       {activeLine.length > 0 && (
         <div
           style={{
@@ -227,51 +213,29 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            overflow: "visible",
           }}
         >
-          <SubtitleRenderer
-            words={activeLine}
-            frame={frame}
-            style={subtitleStyle}
-          />
+          <SubtitleRenderer words={activeLine} frame={frame} style={subtitleStyle} />
         </div>
       )}
 
-      {/* Subtle waveform footer */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: 72,
-          left: 80,
-          right: 80,
-          height: 52,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-        }}
-      >
-        {Array.from({ length: 28 }).map((_, i) => {
-          const h = 14 + Math.abs(Math.sin(i * 0.7 + frame * 0.14)) * 36;
-          const active = i / 28 <= frame / Math.max(1, trim.to);
-          return (
-            <div
-              key={i}
-              style={{
-                flex: 1,
-                height: h,
-                borderRadius: 999,
-                background: active
-                  ? `linear-gradient(180deg, ${subtitleStyle.accentColor} 0%, #FF3D77 100%)`
-                  : "rgba(255,255,255,0.18)",
-              }}
-            />
-          );
-        })}
-      </div>
+      {/* Registry-driven Effect Overlays (flash-transition, keyword-stack, progress-bar, etc.) */}
+      {effects.map((fx) => {
+        const def = getEffectDefinition(fx.type);
+        const Overlay = def?.Overlay;
+        if (!Overlay) return null;
+        return (
+          <Overlay
+            key={fx.id}
+            effect={fx}
+            frame={frame}
+            totalFrames={durationInFrames}
+            fps={fps}
+          />
+        );
+      })}
 
-      {/* Dim overlay when playhead sits outside trim range */}
+      {/* Outside Trim Range overlay */}
       {isOutsideTrim && (
         <AbsoluteFill
           style={{

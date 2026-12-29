@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui";
+import { getEffectDefinition } from "@/components/editor/remotion/effects/registry";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import { clamp } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -11,6 +12,18 @@ interface EditorTimelineProps {
   onSeek: (frame: number) => void;
   onTogglePlay: () => void;
 }
+
+type DragState =
+  | { kind: "playhead" }
+  | { kind: "trim-start" }
+  | { kind: "trim-end" }
+  | {
+      kind: "effect-move" | "effect-start" | "effect-end";
+      effectId: string;
+      originFrame: number;
+      initialFrom: number;
+      initialTo: number;
+    };
 
 function formatTimecode(frame: number, fps: number): string {
   const safeFrame = Math.max(0, Math.floor(frame));
@@ -27,9 +40,16 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
   const currentFrame = useEditDocStore((s) => s.currentFrame);
   const isPlaying = useEditDocStore((s) => s.isPlaying);
   const setTrim = useEditDocStore((s) => s.setTrim);
+  const updateEffect = useEditDocStore((s) => s.updateEffect);
 
   const trackRef = React.useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = React.useState<"playhead" | "trim-start" | "trim-end" | null>(null);
+  const [drag, setDrag] = React.useState<DragState | null>(null);
+  const [effectPreview, setEffectPreview] = React.useState<{
+    id: string;
+    from: number;
+    to: number;
+  } | null>(null);
+  const previewRef = React.useRef<{ id: string; from: number; to: number } | null>(null);
 
   const fps = doc?.fps ?? 30;
   const safeTotal = Math.max(1, totalFrames);
@@ -45,20 +65,54 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
   );
 
   React.useEffect(() => {
-    if (!dragging || !doc) return;
+    if (!drag || !doc) return;
 
     const handleMove = (e: PointerEvent) => {
       const targetFrame = frameFromClientX(e.clientX);
-      if (dragging === "playhead") {
+
+      if (drag.kind === "playhead") {
         onSeek(targetFrame);
-      } else if (dragging === "trim-start") {
+      } else if (drag.kind === "trim-start") {
         setTrim(targetFrame, doc.trim.to);
-      } else if (dragging === "trim-end") {
+      } else if (drag.kind === "trim-end") {
         setTrim(doc.trim.from, targetFrame);
+      } else {
+        const delta = targetFrame - drag.originFrame;
+        const duration = Math.max(10, drag.initialTo - drag.initialFrom);
+        let nextFrom = drag.initialFrom;
+        let nextTo = drag.initialTo;
+
+        if (drag.kind === "effect-move") {
+          nextFrom = clamp(drag.initialFrom + delta, 0, Math.max(0, safeTotal - duration));
+          nextTo = nextFrom + duration;
+        } else if (drag.kind === "effect-start") {
+          nextFrom = clamp(drag.initialFrom + delta, 0, drag.initialTo - 10);
+        } else if (drag.kind === "effect-end") {
+          nextTo = clamp(drag.initialTo + delta, drag.initialFrom + 10, safeTotal);
+        }
+
+        const nextPreview = { id: drag.effectId, from: nextFrom, to: nextTo };
+        previewRef.current = nextPreview;
+        setEffectPreview(nextPreview);
       }
     };
 
-    const handleUp = () => setDragging(null);
+    const handleUp = () => {
+      if (
+        (drag.kind === "effect-move" ||
+          drag.kind === "effect-start" ||
+          drag.kind === "effect-end") &&
+        previewRef.current
+      ) {
+        updateEffect(previewRef.current.id, {
+          from: previewRef.current.from,
+          to: previewRef.current.to,
+        });
+      }
+      previewRef.current = null;
+      setEffectPreview(null);
+      setDrag(null);
+    };
 
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
@@ -68,7 +122,7 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleUp);
     };
-  }, [dragging, doc, frameFromClientX, onSeek, setTrim]);
+  }, [drag, doc, frameFromClientX, onSeek, setTrim, updateEffect, safeTotal]);
 
   if (!doc) return null;
 
@@ -76,7 +130,6 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
   const trimStartPct = (doc.trim.from / safeTotal) * 100;
   const trimEndPct = (doc.trim.to / safeTotal) * 100;
 
-  // Build clean ruler ticks (~6 to 10 major ticks across timeline width)
   const totalSeconds = Math.ceil(safeTotal / fps);
   const stepSeconds = Math.max(1, Math.ceil(totalSeconds / 8));
   const majorTicks: number[] = [];
@@ -132,18 +185,16 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
         <div className="hidden items-center gap-3 font-mono text-[11px] tabular-nums text-rc-muted md:flex">
           <span>Trim: {doc.trim.from}f → {doc.trim.to}f</span>
           <span className="text-rc-border">|</span>
-          <span>{doc.effects.length} fx</span>
+          <span>{doc.effects.length} fx (drag or resize blocks)</span>
+          <span className="text-rc-border">|</span>
           <span>{doc.words.length} words</span>
         </div>
       </div>
 
-      {/* Ruler + Multi-track lane */}
+      {/* Ruler + Tracks */}
       <div className="overflow-x-auto px-3 py-2.5 sm:px-4">
-        <div
-          ref={trackRef}
-          className="relative min-w-[320px] space-y-1.5"
-        >
-          {/* Time ruler (clickable/draggable to scrub playhead) */}
+        <div ref={trackRef} className="relative min-w-[320px] space-y-1.5">
+          {/* Time ruler */}
           <div
             role="slider"
             tabIndex={0}
@@ -152,7 +203,7 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
             aria-valuemax={safeTotal - 1}
             aria-valuenow={currentFrame}
             onPointerDown={(e) => {
-              setDragging("playhead");
+              setDrag({ kind: "playhead" });
               onSeek(frameFromClientX(e.clientX));
             }}
             onKeyDown={(e) => {
@@ -180,42 +231,40 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
           </div>
 
           {/* Trim Track */}
-          <div className="relative h-7 rounded-[8px] border border-white/[0.06] bg-rc-bg/80">
+          <div className="relative h-6 rounded-[6px] border border-white/[0.06] bg-rc-bg/80">
             <div
               style={{
                 left: `${trimStartPct}%`,
                 width: `${Math.max(1, trimEndPct - trimStartPct)}%`,
               }}
-              className="absolute inset-y-0 rounded-[8px] border border-[#FF7A45]/60 bg-[#FF7A45]/15"
+              className="absolute inset-y-0 rounded-[6px] border border-[#FF7A45]/55 bg-[#FF7A45]/12"
             >
-              {/* Trim start handle */}
               <button
                 type="button"
                 aria-label="Drag trim start"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  setDragging("trim-start");
+                  setDrag({ kind: "trim-start" });
                 }}
                 className="absolute -left-1 inset-y-0 w-2.5 cursor-ew-resize rounded-l-[6px] bg-[#FF7A45] transition-transform hover:scale-x-125"
               />
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] font-medium uppercase tracking-wider text-white/85">
-                Video Trim
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[9px] font-medium uppercase tracking-wider text-white/80">
+                Trim
               </span>
-              {/* Trim end handle */}
               <button
                 type="button"
                 aria-label="Drag trim end"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  setDragging("trim-end");
+                  setDrag({ kind: "trim-end" });
                 }}
                 className="absolute -right-1 inset-y-0 w-2.5 cursor-ew-resize rounded-r-[6px] bg-[#FF3D77] transition-transform hover:scale-x-125"
               />
             </div>
           </div>
 
-          {/* Words / Subtitles Track */}
-          <div className="relative h-6 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+          {/* Words Track */}
+          <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
             {doc.words.map((word, idx) => {
               const left = (word.from / safeTotal) * 100;
               const width = Math.max(0.8, ((word.to - word.from) / safeTotal) * 100);
@@ -240,22 +289,79 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
             })}
           </div>
 
-          {/* Effects Track */}
-          <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+          {/* Draggable & Resizable Effects Track */}
+          <div className="relative h-7 rounded-[6px] border border-white/[0.06] bg-rc-bg/70">
             {doc.effects.map((fx) => {
-              const left = (fx.from / safeTotal) * 100;
-              const width = Math.max(1.2, ((fx.to - fx.from) / safeTotal) * 100);
+              const def = getEffectDefinition(fx.type);
+              const live = effectPreview?.id === fx.id ? effectPreview : fx;
+              const left = (live.from / safeTotal) * 100;
+              const width = Math.max(2, ((live.to - live.from) / safeTotal) * 100);
+
               return (
-                <button
+                <div
                   key={fx.id}
-                  type="button"
-                  onClick={() => onSeek(fx.from)}
-                  style={{ left: `${left}%`, width: `${width}%` }}
-                  title={`${fx.type} (${fx.from}–${fx.to}f)`}
-                  className="absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border border-[#FF3D77]/45 bg-[#FF3D77]/20 px-1.5 text-[9px] font-mono text-[#FF9EC0] hover:bg-[#FF3D77]/35"
+                  style={{
+                    left: `${left}%`,
+                    width: `${width}%`,
+                    borderColor: `${def.color}AA`,
+                    backgroundColor: `${def.color}2E`,
+                  }}
+                  title={`${def.label}: ${live.from}f → ${live.to}f (drag to move, edges to resize)`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    const originFrame = frameFromClientX(e.clientX);
+                    setDrag({
+                      kind: "effect-move",
+                      effectId: fx.id,
+                      originFrame,
+                      initialFrom: fx.from,
+                      initialTo: fx.to,
+                    });
+                  }}
+                  className="group absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[6px] border px-2 active:cursor-grabbing"
                 >
-                  {fx.type}
-                </button>
+                  {/* Left resize handle */}
+                  <button
+                    type="button"
+                    aria-label={`Resize start of ${def.label}`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const originFrame = frameFromClientX(e.clientX);
+                      setDrag({
+                        kind: "effect-start",
+                        effectId: fx.id,
+                        originFrame,
+                        initialFrom: fx.from,
+                        initialTo: fx.to,
+                      });
+                    }}
+                    style={{ backgroundColor: def.color }}
+                    className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-70 transition-opacity hover:opacity-100"
+                  />
+
+                  <span className="pointer-events-none truncate font-mono text-[9px] font-semibold text-white/95">
+                    {def.label}
+                  </span>
+
+                  {/* Right resize handle */}
+                  <button
+                    type="button"
+                    aria-label={`Resize end of ${def.label}`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const originFrame = frameFromClientX(e.clientX);
+                      setDrag({
+                        kind: "effect-end",
+                        effectId: fx.id,
+                        originFrame,
+                        initialFrom: fx.from,
+                        initialTo: fx.to,
+                      });
+                    }}
+                    style={{ backgroundColor: def.color }}
+                    className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-70 transition-opacity hover:opacity-100"
+                  />
+                </div>
               );
             })}
           </div>

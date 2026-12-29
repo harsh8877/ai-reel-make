@@ -14,26 +14,29 @@ import { clamp } from "@/lib/format";
 export const EDITOR_FPS = 30 as const;
 const MAX_HISTORY = 50;
 
-export const COLOUR_PRESETS: Record<ColourPresetId, { label: string; values: Omit<ColourGrading, "preset"> }> = {
-  none: {
-    label: "Original",
+export const COLOUR_PRESETS: Record<
+  ColourPresetId,
+  { label: string; values: Omit<ColourGrading, "preset" | "strength"> }
+> = {
+  natural: {
+    label: "Natural",
     values: { brightness: 100, contrast: 100, saturation: 100, temperature: 0, exposure: 0 },
+  },
+  warm: {
+    label: "Warm",
+    values: { brightness: 104, contrast: 108, saturation: 118, temperature: 24, exposure: 4 },
+  },
+  cool: {
+    label: "Cool",
+    values: { brightness: 99, contrast: 112, saturation: 104, temperature: -24, exposure: 0 },
+  },
+  mono: {
+    label: "Mono",
+    values: { brightness: 102, contrast: 128, saturation: 0, temperature: 0, exposure: 2 },
   },
   cinematic: {
     label: "Cinematic",
-    values: { brightness: 96, contrast: 118, saturation: 92, temperature: 8, exposure: -4 },
-  },
-  "warm-film": {
-    label: "Warm Film",
-    values: { brightness: 104, contrast: 108, saturation: 116, temperature: 22, exposure: 4 },
-  },
-  "crisp-bw": {
-    label: "Crisp B&W",
-    values: { brightness: 102, contrast: 128, saturation: 0, temperature: 0, exposure: 2 },
-  },
-  "neon-night": {
-    label: "Neon Night",
-    values: { brightness: 98, contrast: 122, saturation: 138, temperature: -18, exposure: -2 },
+    values: { brightness: 96, contrast: 120, saturation: 90, temperature: 10, exposure: -4 },
   },
 };
 
@@ -90,23 +93,24 @@ export function createInitialEditDoc(params: {
     },
     effects: [
       {
-        id: "fx-zoom-intro",
-        type: "zoom-pulse",
-        from: 0,
-        to: Math.min(120, clampedTotal),
-        params: { intensity: 1.08 },
+        id: "fx-punch-intro",
+        type: "punch-zoom",
+        from: 12,
+        to: Math.min(90, clampedTotal),
+        params: { scale: 1.18 },
       },
       {
-        id: "fx-vignette-base",
-        type: "vignette",
+        id: "fx-progress-full",
+        type: "progress-bar",
         from: 0,
         to: clampedTotal,
-        params: { strength: 0.45 },
+        params: { height: 14, color: "#FF7A45" },
       },
     ],
     colour: {
-      ...COLOUR_PRESETS.none.values,
-      preset: "none",
+      ...COLOUR_PRESETS.natural.values,
+      strength: 100,
+      preset: "natural",
     },
   };
 }
@@ -284,7 +288,6 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
       colour: {
         ...draft.colour,
         ...patch,
-        preset: patch.preset ?? "none",
       },
     }));
   },
@@ -295,6 +298,7 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
       ...draft,
       colour: {
         ...spec.values,
+        strength: preset === "natural" ? 100 : draft.colour.strength > 0 ? draft.colour.strength : 100,
         preset,
       },
     }));
