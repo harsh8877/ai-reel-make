@@ -70,10 +70,13 @@ export interface ApiClip {
   endSec: number;
   durationSec: number;
   whyThisMoment: string;
+  caption?: string;
+  hashtags?: string[];
   viralScore: number;
   status: ClipStatus;
   videoUrl: string | null;
   thumbnailUrl: string | null;
+  coverUrl?: string | null;
   filmstripUrls?: string[];
   editDoc: EditDoc;
   createdAt: string;

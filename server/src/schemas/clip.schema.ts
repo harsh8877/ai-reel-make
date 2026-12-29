@@ -208,6 +208,15 @@ const audioMixSchema = z.object({
   targetLufs: z.union([z.literal(-14), z.literal(-16), z.literal(-23)]),
 });
 
+const coverConfigSchema = z.object({
+  frame: z.number().int().min(0),
+  headline: z.string().max(120),
+  textColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "textColor must be a hex colour"),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "accentColor must be a hex colour"),
+  positionY: z.number().min(0).max(100),
+  scrimOpacity: z.number().min(0).max(1),
+});
+
 export const editDocSchema = z.object({
   clipId: z.string().trim().min(1),
   fps: z.literal(30),
@@ -218,6 +227,7 @@ export const editDocSchema = z.object({
   audioTracks: z.array(audioTrackItemSchema).max(40).optional(),
   imageOverlays: z.array(imageOverlayItemSchema).max(40).optional(),
   audioMix: audioMixSchema.optional(),
+  cover: coverConfigSchema.optional(),
   words: z.array(wordCueSchema).max(2000),
   subtitleStyle: subtitleStyleSchema,
   effects: z.array(effectItemSchema).max(100),
@@ -240,6 +250,11 @@ export const updateClipBodySchema = z
     title: z.string().trim().min(1).max(160).optional(),
     status: z.enum(["draft", "ready", "exported"]).optional(),
     whyThisMoment: z.string().trim().max(400).optional(),
+    caption: z.string().trim().max(2200).optional(),
+    hashtags: z
+      .array(z.string().trim().min(1).max(60))
+      .max(30)
+      .optional(),
     editDoc: editDocSchema.optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
@@ -247,3 +262,28 @@ export const updateClipBodySchema = z
   });
 
 export type UpdateClipBody = z.infer<typeof updateClipBodySchema>;
+
+export const saveCoverBodySchema = z.union([
+  z.object({
+    frame: z.number().int().min(0),
+    fps: z.number().min(1).max(120).optional(),
+  }),
+  z.object({
+    imageDataUrl: z
+      .string()
+      .regex(
+        /^data:image\/(png|jpeg|webp);base64,/,
+        "Cover image must be a base64 PNG, JPEG, or WebP data URL"
+      ),
+  }),
+]);
+
+export type SaveCoverBody = z.infer<typeof saveCoverBodySchema>;
+
+export const generateMetadataBodySchema = z.object({
+  language: z.enum(["auto", "en", "hi", "gu"]).default("auto"),
+  tone: z.enum(["punchy", "educational", "casual", "professional"]).default("punchy"),
+  editDoc: editDocSchema.optional(),
+});
+
+export type GenerateMetadataBody = z.infer<typeof generateMetadataBodySchema>;

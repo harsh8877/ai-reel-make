@@ -44,6 +44,16 @@ const clipSchema = new Schema(
       default: "",
       maxlength: 400,
     },
+    caption: {
+      type: String,
+      trim: true,
+      default: "",
+      maxlength: 2200,
+    },
+    hashtags: {
+      type: [String],
+      default: [],
+    },
     viralScore: {
       type: Number,
       min: 0,
@@ -51,6 +61,10 @@ const clipSchema = new Schema(
       default: 0,
     },
     thumbnailKey: {
+      type: String,
+      trim: true,
+    },
+    coverKey: {
       type: String,
       trim: true,
     },

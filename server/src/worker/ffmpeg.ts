@@ -93,24 +93,26 @@ export async function cutVerticalCenterCrop(
 }
 
 /**
- * Extracts a single mid-opening frame JPG thumbnail from a rendered 9:16 clip.
+ * Extracts a single frame JPG thumbnail at `timeSec` from a clip.
  */
 export async function extractThumbnailJpg(
   inputClipPath: string,
-  outputThumbPath: string
+  outputThumbPath: string,
+  timeSec = 1.0
 ): Promise<void> {
+  const safeTime = Math.max(0, timeSec);
   await execFileAsync(
     env.FFMPEG_PATH,
     [
       "-y",
       "-ss",
-      "1.0",
+      safeTime.toFixed(3),
       "-i",
       inputClipPath,
       "-frames:v",
       "1",
       "-q:v",
-      "3",
+      "2",
       outputThumbPath,
     ],
     {

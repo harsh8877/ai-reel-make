@@ -176,6 +176,15 @@ export interface AudioMixConfig {
   targetLufs: LoudnessTargetLufs;
 }
 
+export interface CoverConfig {
+  frame: number;
+  headline: string;
+  textColor: string;
+  accentColor: string;
+  positionY: number;
+  scrimOpacity: number;
+}
+
 export interface EditDoc {
   clipId: string;
   fps: 30;
@@ -186,6 +195,7 @@ export interface EditDoc {
   audioTracks?: AudioTrackItem[];
   imageOverlays?: ImageOverlayItem[];
   audioMix?: AudioMixConfig;
+  cover?: CoverConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

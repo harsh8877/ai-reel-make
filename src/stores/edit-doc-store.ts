@@ -6,6 +6,7 @@ import type {
   AudioTrackItem,
   ColourGrading,
   ColourPresetId,
+  CoverConfig,
   CropConfig,
   EditDoc,
   EffectItem,
@@ -15,6 +16,15 @@ import type {
   SubtitleStyleConfig,
   WordCue,
 } from "@/types/edit-doc";
+
+export const DEFAULT_COVER_CONFIG: CoverConfig = {
+  frame: 0,
+  headline: "",
+  textColor: "#FFFFFF",
+  accentColor: "#FF7A45",
+  positionY: 72,
+  scrimOpacity: 0.45,
+};
 import { DEFAULT_CROP_CONFIG } from "@/lib/crop-math";
 import { clamp } from "@/lib/format";
 
@@ -181,6 +191,7 @@ interface EditDocStoreState {
   updateImageOverlay: (id: string, patch: Partial<ImageOverlayItem>) => void;
   removeImageOverlay: (id: string) => void;
   updateAudioMix: (patch: Partial<AudioMixConfig>) => void;
+  updateCover: (patch: Partial<CoverConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
   addWord: (text: string) => void;
   removeWord: (index: number) => void;
@@ -429,6 +440,17 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
       audioMix: {
         speechVolume: draft.audioMix?.speechVolume ?? 1,
         targetLufs: draft.audioMix?.targetLufs ?? -14,
+        ...patch,
+      },
+    }));
+  },
+
+  updateCover: (patch) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      cover: {
+        ...DEFAULT_COVER_CONFIG,
+        ...(draft.cover ?? {}),
         ...patch,
       },
     }));

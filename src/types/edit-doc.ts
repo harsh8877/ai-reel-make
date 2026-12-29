@@ -192,6 +192,16 @@ export interface AudioMixConfig {
   targetLufs: LoudnessTargetLufs;
 }
 
+export interface CoverConfig {
+  /** Frame index (at fps = 30) chosen from the clip for the cover thumbnail. */
+  frame: number;
+  headline: string;
+  textColor: string;
+  accentColor: string;
+  positionY: number;
+  scrimOpacity: number;
+}
+
 /**
  * Canonical JSON edit document persisted in Zustand with frame-based timing (fps: 30).
  */
@@ -211,6 +221,8 @@ export interface EditDoc {
   imageOverlays?: ImageOverlayItem[];
   /** Master speech gain and export EBU R128 loudness preset (-14 / -16 / -23 LUFS). */
   audioMix?: AudioMixConfig;
+  /** Selected cover frame and optional overlay headline styling. */
+  cover?: CoverConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

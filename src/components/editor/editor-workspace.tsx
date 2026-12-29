@@ -11,6 +11,7 @@ import {
   Code2,
   Copy,
   Download,
+  Image as ImageIcon,
   Loader2,
   MessageSquare,
   Music,
@@ -29,6 +30,7 @@ import { EffectsPanel } from "./panels/effects-panel";
 import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
+import { CoverPanel } from "./panels/cover-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
@@ -49,7 +51,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup" | "media";
+type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup" | "media" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -463,6 +465,19 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     }
     if (tab === "cleanup") return <CleanupPanel />;
     if (tab === "media") return <MediaPanel />;
+    if (tab === "post" && clip) {
+      return (
+        <CoverPanel
+          clip={clip}
+          onClipUpdated={(updated) => {
+            setClip(updated);
+            if (updated.editDoc) {
+              lastSavedJsonRef.current = JSON.stringify(updated.editDoc);
+            }
+          }}
+        />
+      );
+    }
     return <ColourPanel />;
   };
 
@@ -477,7 +492,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             ? "Cleanup"
             : mobileSheet === "media"
               ? "Media & Audio"
-              : "Edit Assistant";
+              : mobileSheet === "post"
+                ? "Cover & Post"
+                : "Edit Assistant";
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -595,6 +612,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
                 { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: "colour", label: "Tone", icon: <Palette className="h-3.5 w-3.5" /> },
+                { id: "post", label: "Post", icon: <ImageIcon className="h-3.5 w-3.5" /> },
               ]}
               value={leftTab}
               onValueChange={(v) => setLeftTab(v as LeftTabId)}
@@ -658,6 +676,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             { id: "cleanup", label: "Cut", icon: Scissors },
             { id: "effects", label: "FX", icon: Sparkles },
             { id: "colour", label: "Tone", icon: Palette },
+            { id: "post", label: "Post", icon: ImageIcon },
             { id: "chat", label: "Chat", icon: MessageSquare },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -702,6 +721,17 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           />
         )}
         {mobileSheet === "colour" && <ColourPanel />}
+        {mobileSheet === "post" && clip && (
+          <CoverPanel
+            clip={clip}
+            onClipUpdated={(updated) => {
+              setClip(updated);
+              if (updated.editDoc) {
+                lastSavedJsonRef.current = JSON.stringify(updated.editDoc);
+              }
+            }}
+          />
+        )}
         {mobileSheet === "chat" && (
           <div className="h-[52dvh]">
             <ChatPanel />

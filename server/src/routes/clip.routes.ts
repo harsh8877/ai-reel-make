@@ -9,9 +9,13 @@ import {
   clipIdParamsSchema,
   detectCutsBodySchema,
   editDocSchema,
+  generateMetadataBodySchema,
   listClipsQuerySchema,
+  saveCoverBodySchema,
   updateClipBodySchema,
   type DetectCutsBody,
+  type GenerateMetadataBody,
+  type SaveCoverBody,
   type UpdateClipBody,
 } from "../schemas/clip.schema.js";
 import { z } from "zod";
@@ -24,6 +28,7 @@ import {
   validateAndApplyActions,
 } from "../services/chat-editor.js";
 import { detectPausesAndFillers } from "../services/cleanup-detector.js";
+import { generateReelMetadataWithLlm } from "../services/metadata-generator.js";
 import { signEditDocMediaUrls } from "../services/asset-signer.js";
 import type { EditDoc } from "../types/edit-doc.js";
 import { extractFilmstripThumbnails, cutVerticalCenterCrop, extractThumbnailJpg } from "../worker/ffmpeg.js";
@@ -47,19 +52,30 @@ async function attachSignedClipUrls<
     userId?: unknown;
     videoKey?: string | null;
     thumbnailKey?: string | null;
+    coverKey?: string | null;
     filmstripKeys?: string[] | null;
     editDoc?: EditDoc | null;
   }
 >(
   clip: T
-): Promise<T & { videoUrl: string | null; thumbnailUrl: string | null; filmstripUrls: string[] }> {
+): Promise<
+  T & {
+    videoUrl: string | null;
+    thumbnailUrl: string | null;
+    coverUrl: string | null;
+    filmstripUrls: string[];
+  }
+> {
   const keys = Array.isArray(clip.filmstripKeys) ? clip.filmstripKeys : [];
-  const [videoUrl, thumbnailUrl, ...filmstripRaw] = await Promise.all([
+  const [videoUrl, thumbnailUrl, coverUrl, ...filmstripRaw] = await Promise.all([
     clip.videoKey
       ? createPresignedReadUrl(clip.videoKey, 3600).catch(() => null)
       : Promise.resolve(null),
     clip.thumbnailKey
       ? createPresignedReadUrl(clip.thumbnailKey, 3600).catch(() => null)
+      : Promise.resolve(null),
+    clip.coverKey
+      ? createPresignedReadUrl(clip.coverKey, 3600).catch(() => null)
       : Promise.resolve(null),
     ...keys.map((key) => createPresignedReadUrl(key, 3600).catch(() => null)),
   ]);
@@ -69,7 +85,7 @@ async function attachSignedClipUrls<
     clip.editDoc = await signEditDocMediaUrls(clip.editDoc, String(clip.userId));
   }
 
-  return { ...clip, videoUrl, thumbnailUrl, filmstripUrls };
+  return { ...clip, videoUrl, thumbnailUrl, coverUrl, filmstripUrls };
 }
 
 export const clipRouter = Router();
@@ -146,6 +162,13 @@ clipRouter.patch(
     if (body.title !== undefined) update.title = body.title;
     if (body.status !== undefined) update.status = body.status;
     if (body.whyThisMoment !== undefined) update.whyThisMoment = body.whyThisMoment;
+    if (body.caption !== undefined) update.caption = body.caption;
+    if (body.hashtags !== undefined) {
+      update.hashtags = body.hashtags
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((t) => (t.startsWith("#") ? t : `#${t.replace(/\s+/g, "")}`));
+    }
     if (body.editDoc !== undefined) {
       update.editDoc = {
         ...body.editDoc,
@@ -189,6 +212,7 @@ clipRouter.delete(
     await Promise.allSettled([
       deleted.videoKey ? deleteR2Object(deleted.videoKey) : Promise.resolve(),
       deleted.thumbnailKey ? deleteR2Object(deleted.thumbnailKey) : Promise.resolve(),
+      deleted.coverKey ? deleteR2Object(deleted.coverKey) : Promise.resolve(),
       ...(deleted.filmstripKeys ?? []).map((key) => deleteR2Object(key)),
       ...(deleted.maskKeys ?? []).map((key) => deleteR2Object(key)),
     ]);
@@ -428,6 +452,136 @@ clipRouter.post(
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/cover
+ * Picks a cover frame from the clip video via FFmpeg (`{ frame, fps? }`) OR saves an edited
+ * cover canvas image (`{ imageDataUrl }`) directly to Cloudflare R2.
+ */
+clipRouter.post(
+  "/:clipId/cover",
+  validate({ params: clipIdParamsSchema, body: saveCoverBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as SaveCoverBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const previousCoverKey = clip.coverKey ?? null;
+    const stamp = Date.now();
+    const tempDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), `reelcraft-cover-${clip._id.toString()}-`)
+    );
+
+    try {
+      let coverKey: string;
+
+      if ("imageDataUrl" in body) {
+        const match = body.imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+        if (!match || !match[1] || !match[2]) {
+          throw new AppError(400, "INVALID_COVER_IMAGE", "Malformed cover image payload");
+        }
+        const mimeType = match[1];
+        const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+        const buffer = Buffer.from(match[2], "base64");
+        if (buffer.length === 0 || buffer.length > 12 * 1024 * 1024) {
+          throw new AppError(
+            400,
+            "INVALID_COVER_SIZE",
+            "Cover image must be between 1 byte and 12 MB"
+          );
+        }
+
+        const localCover = path.join(tempDir, `cover.${ext}`);
+        coverKey = `clips/${authUser.userId.toString()}/${clip.projectId.toString()}/${clip._id.toString()}/cover-${stamp}.${ext}`;
+        await fs.writeFile(localCover, buffer);
+        await uploadFileToR2(localCover, coverKey, mimeType);
+      } else {
+        if (!clip.videoKey) {
+          throw new AppError(400, "NO_VIDEO_ASSET", "Clip does not have a source video file on R2");
+        }
+
+        const fps = body.fps ?? clip.editDoc.fps ?? 30;
+        const maxSec = Math.max(0, (clip.durationSec || 1) - 0.05);
+        const timeSec = Math.min(Math.max(0, body.frame / fps), maxSec);
+
+        const localVideo = path.join(tempDir, "clip.mp4");
+        const localCover = path.join(tempDir, "cover.jpg");
+        coverKey = `clips/${authUser.userId.toString()}/${clip.projectId.toString()}/${clip._id.toString()}/cover-${stamp}.jpg`;
+
+        await downloadR2ObjectToFile(clip.videoKey, localVideo);
+        await extractThumbnailJpg(localVideo, localCover, timeSec);
+        await uploadFileToR2(localCover, coverKey, "image/jpeg");
+
+        const existingCover = clip.editDoc.cover ?? {
+          frame: 0,
+          headline: "",
+          textColor: "#FFFFFF",
+          accentColor: "#FF7A45",
+          positionY: 72,
+          scrimOpacity: 0.45,
+        };
+        clip.editDoc = {
+          ...clip.editDoc,
+          cover: {
+            ...existingCover,
+            frame: body.frame,
+          },
+        };
+      }
+
+      clip.coverKey = coverKey;
+      await clip.save();
+
+      if (previousCoverKey && previousCoverKey !== coverKey) {
+        await deleteR2Object(previousCoverKey).catch(() => undefined);
+      }
+
+      const coverUrl = await createPresignedReadUrl(coverKey, 3600);
+      res.json({ coverKey, coverUrl });
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/generate-metadata
+ * Generates real title, caption, and hashtags from the clip's transcript words via LLM.
+ */
+clipRouter.post(
+  "/:clipId/generate-metadata",
+  validate({ params: clipIdParamsSchema, body: generateMetadataBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as GenerateMetadataBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    }).lean();
+
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const result = await generateReelMetadataWithLlm({
+      editDoc: body.editDoc ? { ...body.editDoc, clipId: clip._id.toString() } : clip.editDoc,
+      currentTitle: clip.title,
+      language: body.language,
+      tone: body.tone,
+    });
+
+    res.json(result);
   })
 );
 

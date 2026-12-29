@@ -456,6 +456,8 @@ export async function updateClip(
     title?: string;
     status?: ClipStatus;
     whyThisMoment?: string;
+    caption?: string;
+    hashtags?: string[];
     editDoc?: EditDoc;
   }
 ): Promise<ApiClip> {
@@ -548,6 +550,45 @@ export async function generateClipThumbnails(
   return apiFetch<{ filmstripUrls: string[] }>(
     `/api/clips/${encodeURIComponent(clipId)}/thumbnails`,
     { method: "POST" }
+  );
+}
+
+export async function saveClipCover(
+  clipId: string,
+  payload: { frame: number; fps?: number } | { imageDataUrl: string }
+): Promise<{ coverKey: string; coverUrl: string }> {
+  return apiFetch<{ coverKey: string; coverUrl: string }>(
+    `/api/clips/${encodeURIComponent(clipId)}/cover`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export type MetadataLanguage = "auto" | "en" | "hi" | "gu";
+export type MetadataTone = "punchy" | "educational" | "casual" | "professional";
+
+export interface GeneratedClipMetadata {
+  title: string;
+  caption: string;
+  hashtags: string[];
+}
+
+export async function generateClipMetadata(
+  clipId: string,
+  payload: {
+    language: MetadataLanguage;
+    tone: MetadataTone;
+    editDoc?: EditDoc;
+  }
+): Promise<GeneratedClipMetadata> {
+  return apiFetch<GeneratedClipMetadata>(
+    `/api/clips/${encodeURIComponent(clipId)}/generate-metadata`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
   );
 }
 

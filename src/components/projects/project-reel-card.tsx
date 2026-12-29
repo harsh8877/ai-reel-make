@@ -32,12 +32,12 @@ export function ProjectReelCard({ clip, onPreview, onDelete }: ProjectReelCardPr
         aria-label={`Preview ${clip.title}`}
         className="relative aspect-[9/16] w-full overflow-hidden bg-gradient-to-b from-[#FF7A45]/25 via-[#1C1C26] to-[#0B0B0F] text-left rc-focus-ring"
       >
-        {clip.thumbnailUrl ? (
+        {clip.coverUrl || clip.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={clip.thumbnailUrl}
+            src={clip.coverUrl ?? clip.thumbnailUrl ?? ""}
             alt={`Thumbnail for ${clip.title}`}
-            className="absolute inset-0 h-full w-full object-cover opacity-80 transition-transform duration-300 group-hover:scale-105"
+            className="absolute inset-0 h-full w-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
           <div className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-50" />
