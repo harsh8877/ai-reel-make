@@ -13,6 +13,17 @@ const COLOUR_PRESET_VALUES: Record<ColourPresetId, Omit<ColourGrading, "preset" 
   cool: { brightness: 99, contrast: 112, saturation: 104, temperature: -24, exposure: 0 },
   mono: { brightness: 102, contrast: 128, saturation: 0, temperature: 0, exposure: 2 },
   cinematic: { brightness: 96, contrast: 120, saturation: 90, temperature: 10, exposure: -4 },
+  "teal-orange": { brightness: 98, contrast: 118, saturation: 124, temperature: 14, exposure: -2 },
+  "golden-hour": { brightness: 107, contrast: 106, saturation: 128, temperature: 34, exposure: 6 },
+  "arctic-blue": { brightness: 102, contrast: 110, saturation: 88, temperature: -36, exposure: 2 },
+  "noir-contrast": { brightness: 90, contrast: 146, saturation: 0, temperature: 0, exposure: -6 },
+  "vintage-fade": { brightness: 106, contrast: 86, saturation: 74, temperature: 16, exposure: 4 },
+  "cyber-neon": { brightness: 96, contrast: 128, saturation: 155, temperature: -22, exposure: -2 },
+  "pastel-soft": { brightness: 108, contrast: 90, saturation: 82, temperature: 6, exposure: 6 },
+  "emerald-mood": { brightness: 95, contrast: 116, saturation: 96, temperature: -16, exposure: -3 },
+  "sunset-coral": { brightness: 105, contrast: 112, saturation: 132, temperature: 28, exposure: 3 },
+  "sepia-classic": { brightness: 100, contrast: 104, saturation: 42, temperature: 42, exposure: -2 },
+  "punch-vivid": { brightness: 103, contrast: 124, saturation: 148, temperature: 4, exposure: 2 },
 };
 
 const llmEnvelopeSchema = z.object({

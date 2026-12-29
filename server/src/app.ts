@@ -8,6 +8,8 @@ import { healthRouter } from "./routes/health.routes.js";
 import { projectRouter } from "./routes/project.routes.js";
 import { jobRouter } from "./routes/job.routes.js";
 import { clipRouter } from "./routes/clip.routes.js";
+import { assetRouter } from "./routes/asset.routes.js";
+import { userRouter } from "./routes/user.routes.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -52,6 +54,8 @@ export function createApp(): express.Express {
   app.use("/api/projects", projectRouter);
   app.use("/api/jobs", jobRouter);
   app.use("/api/clips", clipRouter);
+  app.use("/api/assets", assetRouter);
+  app.use("/api/users", userRouter);
 
   // 404 + central error handler
   app.use(notFoundHandler);

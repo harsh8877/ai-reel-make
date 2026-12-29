@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Crop, Loader2, Plus, ScanFace, Sparkles, Trash2, UserCheck } from "lucide-react";
+import { Crop, Heart, Loader2, Plus, ScanFace, Sparkles, Trash2, UserCheck } from "lucide-react";
 import { Button, ProgressBar, Slider, toast } from "@/components/ui";
 import {
+  EFFECT_CATEGORIES,
   EFFECT_LIST,
   getEffectDefinition,
 } from "@/components/editor/remotion/effects/registry";
+import { LibraryToolbar } from "./library-toolbar";
 import { reframeClip, uploadSegmentationMask } from "@/lib/api";
 import { DEFAULT_CROP_CONFIG, resolveCropAtFrame } from "@/lib/crop-math";
 import {
@@ -14,6 +16,7 @@ import {
   runSmoothedFaceTracking,
 } from "@/lib/mediapipe-vision";
 import { useEditDocStore } from "@/stores/edit-doc-store";
+import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
@@ -36,7 +39,28 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
   const [isReframingBackend, setIsReframingBackend] = React.useState(false);
   const [segmentingEffectId, setSegmentingEffectId] = React.useState<string | null>(null);
 
+  const favList = useFavouritesStore((s) => s.favourites.effects);
+  const toggleFav = useFavouritesStore((s) => s.toggle);
+  const [fxSearch, setFxSearch] = React.useState("");
+  const [fxCategory, setFxCategory] = React.useState("All");
+  const [fxOnlyFavs, setFxOnlyFavs] = React.useState(false);
+  const [hoveredFx, setHoveredFx] = React.useState<string | null>(null);
+
   if (!doc) return null;
+
+  const filteredEffects = EFFECT_LIST.filter((def) => {
+    if (fxOnlyFavs && !favList.includes(def.type)) return false;
+    if (!fxOnlyFavs && fxCategory !== "All" && (def.category ?? "Graphics") !== fxCategory) return false;
+    if (fxSearch.trim()) {
+      const q = fxSearch.toLowerCase();
+      return (
+        def.label.toLowerCase().includes(q) ||
+        def.description.toLowerCase().includes(q) ||
+        (def.category ?? "").toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const crop = doc.crop ?? DEFAULT_CROP_CONFIG;
   const activeCropNow = resolveCropAtFrame(crop, currentFrame);
@@ -244,51 +268,112 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
         </Button>
       </div>
 
-      {/* Add Effect Library */}
-      <div className="space-y-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
-          Add Effect at Playhead ({currentFrame}f)
-        </p>
-        <div className="grid grid-cols-1 gap-2">
-          {EFFECT_LIST.map((def) => (
-            <button
-              key={def.type}
-              type="button"
-              onClick={() => {
-                const start =
-                  def.type === "progress-bar"
-                    ? 0
-                    : Math.min(currentFrame, Math.max(0, totalFrames - 20));
-                const end =
-                  def.type === "progress-bar"
-                    ? totalFrames
-                    : Math.min(start + def.defaultDurationFrames, totalFrames);
-
-                addEffect({
-                  id: `fx-${def.type}-${Date.now()}`,
-                  type: def.type,
-                  from: start,
-                  to: end,
-                  params: { ...def.defaultParams },
-                });
-              }}
-              className="flex items-center justify-between gap-3 rounded-[12px] border border-rc-border bg-rc-bg/60 px-3 py-2.5 text-left transition-colors hover:border-white/20 hover:bg-rc-raised rc-focus-ring"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: def.color }}
-                />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-rc-text">{def.label}</p>
-                  <p className="truncate text-[11px] text-rc-muted">{def.description}</p>
-                </div>
-              </div>
-              <Plus className="h-4 w-4 shrink-0 text-[#FF8866]" aria-hidden="true" />
-            </button>
-          ))}
+      {/* Add Effect Library (30 effects & transitions) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
+            Effects & Transitions ({EFFECT_LIST.length})
+          </p>
+          <span className="font-mono text-[10px] text-rc-muted">@{currentFrame}f</span>
         </div>
+
+        <LibraryToolbar
+          search={fxSearch}
+          onSearchChange={setFxSearch}
+          placeholder="Search 30 effects & transitions…"
+          categories={EFFECT_CATEGORIES}
+          activeCategory={fxCategory}
+          onCategoryChange={setFxCategory}
+          onlyFavourites={fxOnlyFavs}
+          onToggleFavourites={() => setFxOnlyFavs((v) => !v)}
+          favouritesCount={favList.length}
+        />
+
+        {filteredEffects.length === 0 ? (
+          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+            No matching effects.
+          </div>
+        ) : (
+          <div className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto pr-1">
+            {filteredEffects.map((def) => {
+              const isFav = favList.includes(def.type);
+              const isHovered = hoveredFx === def.type;
+
+              return (
+                <div
+                  key={def.type}
+                  onMouseEnter={() => setHoveredFx(def.type)}
+                  onMouseLeave={() => setHoveredFx(null)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-[10px] border px-2.5 py-2 transition-all",
+                    isHovered
+                      ? "border-white/25 bg-rc-raised"
+                      : "border-rc-border bg-rc-bg/60"
+                  )}
+                >
+                  <button
+                    type="button"
+                    aria-label={`Favourite ${def.label}`}
+                    onClick={() => void toggleFav("effects", def.type)}
+                    className={cn(
+                      "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors rc-focus-ring",
+                      isFav ? "text-[#FF3D77]" : "text-rc-muted hover:text-white"
+                    )}
+                  >
+                    <Heart className={cn("h-3 w-3", isFav && "fill-current")} aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const start =
+                        def.type === "progress-bar"
+                          ? 0
+                          : Math.min(currentFrame, Math.max(0, totalFrames - 20));
+                      const end =
+                        def.type === "progress-bar"
+                          ? totalFrames
+                          : Math.min(start + def.defaultDurationFrames, totalFrames);
+
+                      addEffect({
+                        id: `fx-${def.type}-${Date.now()}`,
+                        type: def.type,
+                        from: start,
+                        to: end,
+                        params: { ...def.defaultParams },
+                      });
+                    }}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left rc-focus-ring rounded"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "h-2.5 w-2.5 shrink-0 rounded-full transition-transform duration-200",
+                          isHovered && "scale-150"
+                        )}
+                        style={{
+                          backgroundColor: def.color,
+                          boxShadow: isHovered ? `0 0 12px ${def.color}` : "none",
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-rc-text">
+                          {def.label}{" "}
+                          <span className="font-normal text-[10px] text-rc-muted">
+                            · {def.category ?? "FX"}
+                          </span>
+                        </p>
+                        <p className="truncate text-[10px] text-rc-muted">{def.description}</p>
+                      </div>
+                    </div>
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#FF8866]" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Active Effects */}

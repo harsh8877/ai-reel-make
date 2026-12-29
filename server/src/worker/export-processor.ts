@@ -6,6 +6,8 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { env } from "../config/env.js";
 import { createPresignedReadUrl, uploadFileToR2 } from "../config/r2.js";
+import { signEditDocMediaUrls } from "../services/asset-signer.js";
+import { normalizeLoudness } from "./ffmpeg.js";
 import { Clip } from "../models/Clip.js";
 import { Job } from "../models/Job.js";
 import type { ExportClipJobData } from "./queue.js";
@@ -87,7 +89,8 @@ export async function processExportJob(
   }
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `reelcraft-export-${clipId}-`));
-  const outputPath = path.join(tempDir, `${clipId}.mp4`);
+  const rawOutputPath = path.join(tempDir, `${clipId}-raw.mp4`);
+  const normalizedOutputPath = path.join(tempDir, `${clipId}.mp4`);
   const outputKey = `exports/${userId}/${clipId}/${jobDocId}.mp4`;
 
   try {
@@ -104,21 +107,8 @@ export async function processExportJob(
       ? await createPresignedReadUrl(clip.videoKey, 3600).catch(() => null)
       : null;
 
-    // Sign any persisted MediaPipe foreground segmentation mask keys so export matches preview 1:1
-    const signedEffects = await Promise.all(
-      clip.editDoc.effects.map(async (fx) => {
-        const maskKey = fx.params?.maskKey;
-        if (typeof maskKey === "string" && maskKey.length > 0) {
-          const signedMaskUrl = await createPresignedReadUrl(maskKey, 3600).catch(() => null);
-          return signedMaskUrl
-            ? { ...fx, params: { ...fx.params, maskUrl: signedMaskUrl } }
-            : fx;
-        }
-        return fx;
-      })
-    );
-
-    const signedDoc = { ...clip.editDoc, effects: signedEffects };
+    // Sign masks, audio tracks, and image overlays for exact preview === export parity
+    const signedDoc = await signEditDocMediaUrls(clip.editDoc, userId);
 
     const inputProps = {
       doc: signedDoc,
@@ -146,11 +136,11 @@ export async function processExportJob(
       composition,
       serveUrl,
       codec: "h264",
-      outputLocation: outputPath,
+      outputLocation: rawOutputPath,
       inputProps,
       onProgress: ({ progress }) => {
-        const mapped = Math.round(15 + progress * 73);
-        if (mapped >= lastReportedPct + 3 || mapped >= 88) {
+        const mapped = Math.round(15 + progress * 67);
+        if (mapped >= lastReportedPct + 3 || mapped >= 82) {
           lastReportedPct = mapped;
           void reportExportProgress(
             bullJob,
@@ -163,6 +153,25 @@ export async function processExportJob(
       },
     });
 
+    // Apply EBU R128 loudness normalization (-14, -16, or -23 LUFS)
+    const targetLufs = clip.editDoc.audioMix?.targetLufs ?? -14;
+    await reportExportProgress(
+      bullJob,
+      jobDocId,
+      "rendering",
+      86,
+      `Normalizing audio loudness to ${targetLufs} LUFS…`
+    );
+
+    let finalUploadPath = rawOutputPath;
+    try {
+      await normalizeLoudness(rawOutputPath, normalizedOutputPath, targetLufs);
+      finalUploadPath = normalizedOutputPath;
+    } catch {
+      // Fallback safely if clip has no audio stream
+      finalUploadPath = rawOutputPath;
+    }
+
     await reportExportProgress(
       bullJob,
       jobDocId,
@@ -171,7 +180,7 @@ export async function processExportJob(
       "Uploading rendered MP4 to Cloudflare R2…"
     );
 
-    await uploadFileToR2(outputPath, outputKey, "video/mp4");
+    await uploadFileToR2(finalUploadPath, outputKey, "video/mp4");
 
     const expiresAt = new Date(
       Date.now() + env.EXPORT_RETENTION_DAYS * 24 * 60 * 60 * 1000

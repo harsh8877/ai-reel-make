@@ -40,6 +40,20 @@ const subtitleStyleSchema = z.object({
     "gradient",
     "minimal-serif",
     "box-highlight",
+    "karaoke-bar",
+    "underline-snap",
+    "outline-stroke",
+    "neon-pill",
+    "typewriter-mono",
+    "split-shadow",
+    "glass-card",
+    "magazine-italic",
+    "comic-burst",
+    "news-ticker",
+    "double-line",
+    "cinema-yellow",
+    "retro-vhs",
+    "pulse-dot",
   ]),
   fontSize: z.number().min(20).max(160),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "accentColor must be a hex colour"),
@@ -59,6 +73,29 @@ const effectItemSchema = z
       "keyword-stack",
       "progress-bar",
       "text-behind-speaker",
+      "shake-impact",
+      "zoom-out-reveal",
+      "handheld-drift",
+      "whip-pan-left",
+      "whip-pan-right",
+      "dip-to-black",
+      "dip-to-white",
+      "iris-reveal",
+      "slide-up-reveal",
+      "blur-focus-pull",
+      "vignette-pulse",
+      "warm-flare",
+      "rgb-split",
+      "scanlines",
+      "film-grain",
+      "letterbox-bars",
+      "frame-border",
+      "lower-third-tag",
+      "rec-badge",
+      "chapter-banner",
+      "duotone-wash",
+      "freeze-tint",
+      "spotlight-focus",
     ]),
     from: z.number().int().min(0),
     to: z.number().int().min(0),
@@ -75,7 +112,24 @@ const colourGradingSchema = z.object({
   saturation: z.number().min(0).max(200),
   temperature: z.number().min(-100).max(100),
   exposure: z.number().min(-100).max(100),
-  preset: z.enum(["natural", "warm", "cool", "mono", "cinematic"]),
+  preset: z.enum([
+    "natural",
+    "warm",
+    "cool",
+    "mono",
+    "cinematic",
+    "teal-orange",
+    "golden-hour",
+    "arctic-blue",
+    "noir-contrast",
+    "vintage-fade",
+    "cyber-neon",
+    "pastel-soft",
+    "emerald-mood",
+    "sunset-coral",
+    "sepia-classic",
+    "punch-vivid",
+  ]),
 });
 
 const segmentItemSchema = z
@@ -111,6 +165,49 @@ const cropConfigSchema = z.object({
   keyframes: z.array(cropKeyframeSchema).max(2000),
 });
 
+const audioTrackItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(120),
+    assetId: z.string().trim().min(1).max(120),
+    kind: z.enum(["music", "sfx"]),
+    name: z.string().trim().min(1).max(160),
+    url: z.string().optional(),
+    from: z.number().int().min(0),
+    to: z.number().int().positive(),
+    volume: z.number().min(0).max(1.5),
+    fadeInFrames: z.number().int().min(0).max(300),
+    fadeOutFrames: z.number().int().min(0).max(300),
+    autoDuck: z.boolean(),
+    duckLevel: z.number().min(0.05).max(0.85),
+  })
+  .refine((a) => a.to > a.from, {
+    message: "Audio track `to` frame must be greater than `from` frame",
+  });
+
+const imageOverlayItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(120),
+    assetId: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(160),
+    url: z.string().optional(),
+    from: z.number().int().min(0),
+    to: z.number().int().positive(),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    scale: z.number().min(0.08).max(1.5),
+    opacity: z.number().min(0).max(1),
+    fadeInFrames: z.number().int().min(0).max(180),
+    fadeOutFrames: z.number().int().min(0).max(180),
+  })
+  .refine((img) => img.to > img.from, {
+    message: "Image overlay `to` frame must be greater than `from` frame",
+  });
+
+const audioMixSchema = z.object({
+  speechVolume: z.number().min(0).max(1.5),
+  targetLufs: z.union([z.literal(-14), z.literal(-16), z.literal(-23)]),
+});
+
 export const editDocSchema = z.object({
   clipId: z.string().trim().min(1),
   fps: z.literal(30),
@@ -118,6 +215,9 @@ export const editDocSchema = z.object({
   segments: z.array(segmentItemSchema).max(200).optional(),
   markers: z.array(markerItemSchema).max(200).optional(),
   crop: cropConfigSchema.optional(),
+  audioTracks: z.array(audioTrackItemSchema).max(40).optional(),
+  imageOverlays: z.array(imageOverlayItemSchema).max(40).optional(),
+  audioMix: audioMixSchema.optional(),
   words: z.array(wordCueSchema).max(2000),
   subtitleStyle: subtitleStyleSchema,
   effects: z.array(effectItemSchema).max(100),

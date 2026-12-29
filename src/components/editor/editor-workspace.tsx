@@ -13,6 +13,7 @@ import {
   Download,
   Loader2,
   MessageSquare,
+  Music,
   Palette,
   Redo2,
   RefreshCw,
@@ -27,6 +28,7 @@ import { SubtitlesPanel } from "./panels/subtitles-panel";
 import { EffectsPanel } from "./panels/effects-panel";
 import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
+import { MediaPanel } from "./panels/media-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
@@ -43,10 +45,11 @@ import {
   getEffectiveSegments,
   useEditDocStore,
 } from "@/stores/edit-doc-store";
+import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup";
+type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup" | "media";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -144,9 +147,12 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     }
   }, [clipId, initDoc]);
 
+  const loadFavourites = useFavouritesStore((s) => s.load);
+
   React.useEffect(() => {
     void loadClipData();
-  }, [loadClipData]);
+    void loadFavourites();
+  }, [loadClipData, loadFavourites]);
 
   // Debounced autosave of EditDoc JSON to Express API (`PATCH /api/clips/:clipId`)
   React.useEffect(() => {
@@ -456,6 +462,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       );
     }
     if (tab === "cleanup") return <CleanupPanel />;
+    if (tab === "media") return <MediaPanel />;
     return <ColourPanel />;
   };
 
@@ -468,7 +475,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           ? "Colour"
           : mobileSheet === "cleanup"
             ? "Cleanup"
-            : "Edit Assistant";
+            : mobileSheet === "media"
+              ? "Media & Audio"
+              : "Edit Assistant";
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -582,9 +591,10 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             <Tabs
               items={[
                 { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
-                { id: "cleanup", label: "Cleanup", icon: <Scissors className="h-3.5 w-3.5" /> },
-                { id: "effects", label: "Effects", icon: <Sparkles className="h-3.5 w-3.5" /> },
-                { id: "colour", label: "Colour", icon: <Palette className="h-3.5 w-3.5" /> },
+                { id: "media", label: "Media", icon: <Music className="h-3.5 w-3.5" /> },
+                { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
+                { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
+                { id: "colour", label: "Tone", icon: <Palette className="h-3.5 w-3.5" /> },
               ]}
               value={leftTab}
               onValueChange={(v) => setLeftTab(v as LeftTabId)}
@@ -644,9 +654,10 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         {(
           [
             { id: "subtitles", label: "Subs", icon: Captions },
-            { id: "cleanup", label: "Cleanup", icon: Scissors },
-            { id: "effects", label: "Effects", icon: Sparkles },
-            { id: "colour", label: "Colour", icon: Palette },
+            { id: "media", label: "Media", icon: Music },
+            { id: "cleanup", label: "Cut", icon: Scissors },
+            { id: "effects", label: "FX", icon: Sparkles },
+            { id: "colour", label: "Tone", icon: Palette },
             { id: "chat", label: "Chat", icon: MessageSquare },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -679,6 +690,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         title={mobileSheetTitle}
       >
         {mobileSheet === "subtitles" && <SubtitlesPanel />}
+        {mobileSheet === "media" && <MediaPanel />}
         {mobileSheet === "cleanup" && <CleanupPanel />}
         {mobileSheet === "effects" && (
           <EffectsPanel
@@ -745,6 +757,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
             <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc.trim.from}–{doc.trim.to}</p>
             <p>{doc.words.length} word cues · {doc.effects.length} effects · Look: {doc.colour.preset}</p>
+            <p>Loudness Target: {doc.audioMix?.targetLufs ?? -14} LUFS · {(doc.audioTracks ?? []).length} audio · {(doc.imageOverlays ?? []).length} images</p>
           </div>
 
           {exportError && (

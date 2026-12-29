@@ -1,0 +1,64 @@
+import { createPresignedReadUrl } from "../config/r2.js";
+import { Asset } from "../models/Asset.js";
+import type { EditDoc } from "../types/edit-doc.js";
+
+/**
+ * Resolves fresh signed R2 GET URLs for every `effect.params.maskKey`,
+ * `audioTrack.assetId`, and `imageOverlay.assetId` inside an EditDoc.
+ * Shared by both clip reads and `@remotion/renderer` export worker for 1:1 parity.
+ */
+export async function signEditDocMediaUrls(
+  editDoc: EditDoc,
+  userId: string
+): Promise<EditDoc> {
+  const signedEffects = await Promise.all(
+    (editDoc.effects ?? []).map(async (fx) => {
+      const maskKey = fx.params?.maskKey;
+      if (typeof maskKey === "string" && maskKey.length > 0) {
+        const maskUrl = await createPresignedReadUrl(maskKey, 3600).catch(() => null);
+        return maskUrl ? { ...fx, params: { ...fx.params, maskUrl } } : fx;
+      }
+      return fx;
+    })
+  );
+
+  const assetIds = Array.from(
+    new Set([
+      ...(editDoc.audioTracks ?? []).map((t) => t.assetId),
+      ...(editDoc.imageOverlays ?? []).map((i) => i.assetId),
+    ])
+  ).filter(Boolean);
+
+  const urlMap = new Map<string, string>();
+  if (assetIds.length > 0) {
+    const assets = await Asset.find({
+      _id: { $in: assetIds },
+      userId,
+      uploaded: true,
+    }).lean();
+
+    await Promise.all(
+      assets.map(async (asset) => {
+        const url = await createPresignedReadUrl(asset.r2Key, 3600).catch(() => null);
+        if (url) urlMap.set(asset._id.toString(), url);
+      })
+    );
+  }
+
+  const audioTracks = editDoc.audioTracks?.map((track) => ({
+    ...track,
+    url: urlMap.get(track.assetId) ?? track.url,
+  }));
+
+  const imageOverlays = editDoc.imageOverlays?.map((overlay) => ({
+    ...overlay,
+    url: urlMap.get(overlay.assetId) ?? overlay.url,
+  }));
+
+  return {
+    ...editDoc,
+    effects: signedEffects,
+    ...(audioTracks ? { audioTracks } : {}),
+    ...(imageOverlays ? { imageOverlays } : {}),
+  };
+}

@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  AbsoluteFill,
+  Audio,
+  Img,
+  OffthreadVideo,
+  Sequence,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
 import type { EditDoc } from "@/types/edit-doc";
 import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subtitles";
 import { getEffectDefinition } from "./effects/registry";
@@ -94,6 +102,10 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
   const combinedScale = scale * activeCrop.zoom;
   const objectPosition = `${(activeCrop.centerX * 100).toFixed(2)}% ${(activeCrop.centerY * 100).toFixed(2)}%`;
 
+  const speechVolume = doc.audioMix?.speechVolume ?? 1;
+  const audioTracks = doc.audioTracks ?? [];
+  const imageOverlays = doc.imageOverlays ?? [];
+
   // Split effects: background-layer (text-behind-speaker) vs top overlays (flash, progress, keywords)
   const behindSubtitleEffects = effects.filter((fx) => fx.type === "text-behind-speaker");
   const foregroundEffects = effects.filter((fx) => fx.type !== "text-behind-speaker");
@@ -117,6 +129,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         {videoUrl ? (
           <OffthreadVideo
             src={videoUrl}
+            volume={speechVolume}
             style={{
               width: "100%",
               height: "100%",
@@ -236,6 +249,68 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             totalFrames={durationInFrames}
             fps={fps}
           />
+        );
+      })}
+
+      {/* Uploaded Image Overlays */}
+      {imageOverlays.map((img) => {
+        if (!img.url || frame < img.from || frame > img.to) return null;
+        const local = frame - img.from;
+        const dur = Math.max(1, img.to - img.from);
+        const fadeIn = img.fadeInFrames > 0 ? Math.min(1, local / img.fadeInFrames) : 1;
+        const fadeOut = img.fadeOutFrames > 0 ? Math.min(1, (dur - local) / img.fadeOutFrames) : 1;
+        const computedOpacity = Math.max(0, Math.min(1, img.opacity * fadeIn * fadeOut));
+
+        return (
+          <Img
+            key={img.id}
+            src={img.url}
+            style={{
+              position: "absolute",
+              left: `${(img.x * 100).toFixed(2)}%`,
+              top: `${(img.y * 100).toFixed(2)}%`,
+              width: `${(img.scale * 100).toFixed(2)}%`,
+              height: "auto",
+              transform: "translate(-50%, -50%)",
+              opacity: computedOpacity,
+              zIndex: 35,
+              pointerEvents: "none",
+              borderRadius: 16,
+            }}
+          />
+        );
+      })}
+
+      {/* Uploaded Music & SFX Audio Tracks with Fade & Auto-Ducking under speech */}
+      {audioTracks.map((track) => {
+        if (!track.url || track.to <= track.from) return null;
+        const trackDuration = Math.max(1, track.to - track.from);
+
+        return (
+          <Sequence key={track.id} from={track.from} durationInFrames={trackDuration}>
+            <Audio
+              src={track.url}
+              volume={(localFrame) => {
+                const absFrame = track.from + localFrame;
+                const fadeIn =
+                  track.fadeInFrames > 0
+                    ? Math.min(1, localFrame / track.fadeInFrames)
+                    : 1;
+                const fadeOut =
+                  track.fadeOutFrames > 0
+                    ? Math.min(1, (trackDuration - localFrame) / track.fadeOutFrames)
+                    : 1;
+
+                // Auto-duck slightly around active speech word timestamps (3-frame buffer)
+                const isSpeaking =
+                  track.autoDuck &&
+                  words.some((w) => absFrame >= w.from - 3 && absFrame <= w.to + 3);
+                const duckGain = isSpeaking ? track.duckLevel : 1;
+
+                return Math.max(0, track.volume * fadeIn * fadeOut * duckGain);
+              }}
+            />
+          </Sequence>
         );
       })}
 

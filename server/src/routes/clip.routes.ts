@@ -24,6 +24,8 @@ import {
   validateAndApplyActions,
 } from "../services/chat-editor.js";
 import { detectPausesAndFillers } from "../services/cleanup-detector.js";
+import { signEditDocMediaUrls } from "../services/asset-signer.js";
+import type { EditDoc } from "../types/edit-doc.js";
 import { extractFilmstripThumbnails, cutVerticalCenterCrop, extractThumbnailJpg } from "../worker/ffmpeg.js";
 import { Clip } from "../models/Clip.js";
 import { Job } from "../models/Job.js";
@@ -38,14 +40,15 @@ import { enqueueExportJob } from "../worker/queue.js";
 
 /**
  * Attaches short-lived signed R2 GET URLs for `videoUrl`, `thumbnailUrl`, `filmstripUrls`,
- * and resolves any persisted `effect.params.maskKey` into a signed `maskUrl` for exact preview/export parity.
+ * and every media reference inside `editDoc` (segmentation masks, audio tracks, image overlays).
  */
 async function attachSignedClipUrls<
   T extends {
+    userId?: unknown;
     videoKey?: string | null;
     thumbnailKey?: string | null;
     filmstripKeys?: string[] | null;
-    editDoc?: { effects?: Array<{ params?: Record<string, unknown> }> } | null;
+    editDoc?: EditDoc | null;
   }
 >(
   clip: T
@@ -62,25 +65,8 @@ async function attachSignedClipUrls<
   ]);
   const filmstripUrls = filmstripRaw.filter((u): u is string => typeof u === "string");
 
-  // Sign any MediaPipe foreground segmentation mask keys stored inside editDoc effects
-  if (clip.editDoc?.effects && Array.isArray(clip.editDoc.effects)) {
-    const signedEffects = await Promise.all(
-      clip.editDoc.effects.map(async (fx) => {
-        const maskKey = fx.params?.maskKey;
-        if (typeof maskKey === "string" && maskKey.length > 0) {
-          const signedMaskUrl = await createPresignedReadUrl(maskKey, 3600).catch(() => null);
-          return {
-            ...fx,
-            params: {
-              ...fx.params,
-              ...(signedMaskUrl ? { maskUrl: signedMaskUrl } : {}),
-            },
-          };
-        }
-        return fx;
-      })
-    );
-    clip.editDoc = { ...clip.editDoc, effects: signedEffects };
+  if (clip.editDoc && clip.userId) {
+    clip.editDoc = await signEditDocMediaUrls(clip.editDoc, String(clip.userId));
   }
 
   return { ...clip, videoUrl, thumbnailUrl, filmstripUrls };

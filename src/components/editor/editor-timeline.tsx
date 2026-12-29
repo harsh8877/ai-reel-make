@@ -631,6 +631,56 @@ export function EditorTimeline({
             })}
           </div>
 
+          {/* Audio (Music & SFX) Track */}
+          {(doc.audioTracks ?? []).length > 0 && (
+            <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+              {(doc.audioTracks ?? []).map((track) => {
+                const left = (track.from / safeTotal) * 100;
+                const width = Math.max(1.5, ((track.to - track.from) / safeTotal) * 100);
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    onClick={() => onSeek(track.from)}
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`${track.name} (${track.from}–${track.to}f · ${Math.round(track.volume * 100)}%${track.autoDuck ? " · Auto-duck" : ""})`}
+                    className={cn(
+                      "absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border px-1.5 text-[9px] font-medium",
+                      track.kind === "music"
+                        ? "border-rc-success/50 bg-rc-success/20 text-rc-success"
+                        : "border-rc-warning/50 bg-rc-warning/20 text-rc-warning"
+                    )}
+                  >
+                    {track.kind === "music" ? "♪ " : "⚡ "}
+                    {track.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Image Overlays Track */}
+          {(doc.imageOverlays ?? []).length > 0 && (
+            <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+              {(doc.imageOverlays ?? []).map((img) => {
+                const left = (img.from / safeTotal) * 100;
+                const width = Math.max(1.5, ((img.to - img.from) / safeTotal) * 100);
+                return (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => onSeek(img.from)}
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`${img.name} (${img.from}–${img.to}f)`}
+                    className="absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE]"
+                  >
+                    🖼 {img.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Vertical Playhead Needle */}
           <div
             aria-hidden="true"

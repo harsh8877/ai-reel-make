@@ -2,11 +2,14 @@
 
 import { create } from "zustand";
 import type {
+  AudioMixConfig,
+  AudioTrackItem,
   ColourGrading,
   ColourPresetId,
   CropConfig,
   EditDoc,
   EffectItem,
+  ImageOverlayItem,
   MarkerItem,
   SegmentItem,
   SubtitleStyleConfig,
@@ -61,31 +64,9 @@ function subtractRanges(
 export const EDITOR_FPS = 30 as const;
 const MAX_HISTORY = 50;
 
-export const COLOUR_PRESETS: Record<
-  ColourPresetId,
-  { label: string; values: Omit<ColourGrading, "preset" | "strength"> }
-> = {
-  natural: {
-    label: "Natural",
-    values: { brightness: 100, contrast: 100, saturation: 100, temperature: 0, exposure: 0 },
-  },
-  warm: {
-    label: "Warm",
-    values: { brightness: 104, contrast: 108, saturation: 118, temperature: 24, exposure: 4 },
-  },
-  cool: {
-    label: "Cool",
-    values: { brightness: 99, contrast: 112, saturation: 104, temperature: -24, exposure: 0 },
-  },
-  mono: {
-    label: "Mono",
-    values: { brightness: 102, contrast: 128, saturation: 0, temperature: 0, exposure: 2 },
-  },
-  cinematic: {
-    label: "Cinematic",
-    values: { brightness: 96, contrast: 120, saturation: 90, temperature: 10, exposure: -4 },
-  },
-};
+import { COLOUR_PRESETS_MAP } from "@/lib/colour-registry";
+
+export const COLOUR_PRESETS = COLOUR_PRESETS_MAP;
 
 function cloneDoc(doc: EditDoc): EditDoc {
   return structuredClone(doc);
@@ -193,6 +174,13 @@ interface EditDocStoreState {
   addMarker: (frame: number, label: string, color?: string) => void;
   removeMarker: (id: string) => void;
   updateCrop: (patch: Partial<CropConfig>) => void;
+  addAudioTrack: (track: AudioTrackItem) => void;
+  updateAudioTrack: (id: string, patch: Partial<AudioTrackItem>) => void;
+  removeAudioTrack: (id: string) => void;
+  addImageOverlay: (overlay: ImageOverlayItem) => void;
+  updateImageOverlay: (id: string, patch: Partial<ImageOverlayItem>) => void;
+  removeImageOverlay: (id: string) => void;
+  updateAudioMix: (patch: Partial<AudioMixConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
   addWord: (text: string) => void;
   removeWord: (index: number) => void;
@@ -370,6 +358,77 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
       crop: {
         ...DEFAULT_CROP_CONFIG,
         ...(draft.crop ?? {}),
+        ...patch,
+      },
+    }));
+  },
+
+  addAudioTrack: (track) => {
+    const total = get().totalFrames;
+    const from = clamp(Math.round(track.from), 0, Math.max(0, total - 10));
+    const to = clamp(Math.round(track.to), from + 10, total);
+    get().mutateDoc((draft) => ({
+      ...draft,
+      audioTracks: [...(draft.audioTracks ?? []), { ...track, from, to }],
+    }));
+  },
+
+  updateAudioTrack: (id, patch) => {
+    const total = get().totalFrames;
+    get().mutateDoc((draft) => ({
+      ...draft,
+      audioTracks: (draft.audioTracks ?? []).map((t) => {
+        if (t.id !== id) return t;
+        const from = patch.from !== undefined ? clamp(Math.round(patch.from), 0, total - 10) : t.from;
+        const to = patch.to !== undefined ? clamp(Math.round(patch.to), from + 10, total) : t.to;
+        return { ...t, ...patch, from, to };
+      }),
+    }));
+  },
+
+  removeAudioTrack: (id) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      audioTracks: (draft.audioTracks ?? []).filter((t) => t.id !== id),
+    }));
+  },
+
+  addImageOverlay: (overlay) => {
+    const total = get().totalFrames;
+    const from = clamp(Math.round(overlay.from), 0, Math.max(0, total - 10));
+    const to = clamp(Math.round(overlay.to), from + 10, total);
+    get().mutateDoc((draft) => ({
+      ...draft,
+      imageOverlays: [...(draft.imageOverlays ?? []), { ...overlay, from, to }],
+    }));
+  },
+
+  updateImageOverlay: (id, patch) => {
+    const total = get().totalFrames;
+    get().mutateDoc((draft) => ({
+      ...draft,
+      imageOverlays: (draft.imageOverlays ?? []).map((img) => {
+        if (img.id !== id) return img;
+        const from = patch.from !== undefined ? clamp(Math.round(patch.from), 0, total - 10) : img.from;
+        const to = patch.to !== undefined ? clamp(Math.round(patch.to), from + 10, total) : img.to;
+        return { ...img, ...patch, from, to };
+      }),
+    }));
+  },
+
+  removeImageOverlay: (id) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      imageOverlays: (draft.imageOverlays ?? []).filter((img) => img.id !== id),
+    }));
+  },
+
+  updateAudioMix: (patch) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      audioMix: {
+        speechVolume: draft.audioMix?.speechVolume ?? 1,
+        targetLufs: draft.audioMix?.targetLufs ?? -14,
         ...patch,
       },
     }));

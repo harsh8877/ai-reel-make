@@ -50,7 +50,21 @@ export type SubtitleStylePreset =
   | "paper-label"
   | "gradient"
   | "minimal-serif"
-  | "box-highlight";
+  | "box-highlight"
+  | "karaoke-bar"
+  | "underline-snap"
+  | "outline-stroke"
+  | "neon-pill"
+  | "typewriter-mono"
+  | "split-shadow"
+  | "glass-card"
+  | "magazine-italic"
+  | "comic-burst"
+  | "news-ticker"
+  | "double-line"
+  | "cinema-yellow"
+  | "retro-vhs"
+  | "pulse-dot";
 
 export interface SubtitleStyleConfig {
   preset: SubtitleStylePreset;
@@ -69,7 +83,30 @@ export type EffectType =
   | "bw-moment"
   | "keyword-stack"
   | "progress-bar"
-  | "text-behind-speaker";
+  | "text-behind-speaker"
+  | "shake-impact"
+  | "zoom-out-reveal"
+  | "handheld-drift"
+  | "whip-pan-left"
+  | "whip-pan-right"
+  | "dip-to-black"
+  | "dip-to-white"
+  | "iris-reveal"
+  | "slide-up-reveal"
+  | "blur-focus-pull"
+  | "vignette-pulse"
+  | "warm-flare"
+  | "rgb-split"
+  | "scanlines"
+  | "film-grain"
+  | "letterbox-bars"
+  | "frame-border"
+  | "lower-third-tag"
+  | "rec-badge"
+  | "chapter-banner"
+  | "duotone-wash"
+  | "freeze-tint"
+  | "spotlight-focus";
 
 export interface EffectItem {
   id: string;
@@ -84,7 +121,18 @@ export type ColourPresetId =
   | "warm"
   | "cool"
   | "mono"
-  | "cinematic";
+  | "cinematic"
+  | "teal-orange"
+  | "golden-hour"
+  | "arctic-blue"
+  | "noir-contrast"
+  | "vintage-fade"
+  | "cyber-neon"
+  | "pastel-soft"
+  | "emerald-mood"
+  | "sunset-coral"
+  | "sepia-classic"
+  | "punch-vivid";
 
 export interface ColourGrading {
   /** 0–100 blend strength toward the active colour preset. */
@@ -102,6 +150,48 @@ export interface ColourGrading {
   preset: ColourPresetId;
 }
 
+export type AssetKind = "music" | "sfx" | "image";
+
+export interface AudioTrackItem {
+  id: string;
+  assetId: string;
+  kind: "music" | "sfx";
+  name: string;
+  url?: string;
+  from: number;
+  to: number;
+  /** 0..1.5 (1 = 100%) */
+  volume: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+  /** Automatically lowers volume while speech word timestamps are active. */
+  autoDuck: boolean;
+  /** Multiplier applied while ducked [0.05..0.8]. */
+  duckLevel: number;
+}
+
+export interface ImageOverlayItem {
+  id: string;
+  assetId: string;
+  name: string;
+  url?: string;
+  from: number;
+  to: number;
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+}
+
+export type LoudnessTargetLufs = -14 | -16 | -23;
+
+export interface AudioMixConfig {
+  speechVolume: number;
+  targetLufs: LoudnessTargetLufs;
+}
+
 /**
  * Canonical JSON edit document persisted in Zustand with frame-based timing (fps: 30).
  */
@@ -115,6 +205,12 @@ export interface EditDoc {
   markers?: MarkerItem[];
   /** Face-tracking keyframes and manual crop override (shared by preview & export). */
   crop?: CropConfig;
+  /** Uploaded music & SFX tracks placed on the timeline. */
+  audioTracks?: AudioTrackItem[];
+  /** Uploaded image overlays placed on the timeline. */
+  imageOverlays?: ImageOverlayItem[];
+  /** Master speech gain and export EBU R128 loudness preset (-14 / -16 / -23 LUFS). */
+  audioMix?: AudioMixConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

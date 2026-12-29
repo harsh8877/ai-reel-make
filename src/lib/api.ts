@@ -577,3 +577,93 @@ export async function uploadSegmentationMask(
     }
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Media Assets (Music, SFX, Images)                                          */
+/* -------------------------------------------------------------------------- */
+
+export interface ApiAsset {
+  _id: string;
+  userId: string;
+  kind: "music" | "sfx" | "image";
+  name: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  durationSec?: number;
+  r2Key: string;
+  uploaded: boolean;
+  url: string | null;
+  createdAt: string;
+}
+
+export async function createAsset(input: {
+  kind: "music" | "sfx" | "image";
+  name?: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  durationSec?: number;
+}): Promise<{ asset: ApiAsset; upload: { method: "PUT"; url: string; key: string; expiresInSec: number } }> {
+  return apiFetch("/api/assets", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function confirmAssetUpload(assetId: string): Promise<ApiAsset> {
+  const data = await apiFetch<{ asset: ApiAsset }>(
+    `/api/assets/${encodeURIComponent(assetId)}/confirm`,
+    { method: "POST" }
+  );
+  return data.asset;
+}
+
+export async function listAssets(
+  kind?: "music" | "sfx" | "image"
+): Promise<ApiAsset[]> {
+  const query = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+  const data = await apiFetch<{ assets: ApiAsset[] }>(`/api/assets${query}`);
+  return data.assets;
+}
+
+export async function deleteAsset(assetId: string): Promise<void> {
+  await apiFetch<{ deletedAssetId: string }>(
+    `/api/assets/${encodeURIComponent(assetId)}`,
+    { method: "DELETE" }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* User Favourites (Subtitles, Colour Grades, Effects)                        */
+/* -------------------------------------------------------------------------- */
+
+export type FavouriteSection = "subtitles" | "colours" | "effects";
+
+export interface UserFavourites {
+  subtitles: string[];
+  colours: string[];
+  effects: string[];
+}
+
+export async function getUserFavourites(): Promise<UserFavourites> {
+  const data = await apiFetch<{ favourites: UserFavourites }>(
+    "/api/users/me/favourites"
+  );
+  return data.favourites;
+}
+
+export async function toggleUserFavourite(
+  section: FavouriteSection,
+  itemId: string,
+  favourited: boolean
+): Promise<UserFavourites> {
+  const data = await apiFetch<{ favourites: UserFavourites }>(
+    "/api/users/me/favourites",
+    {
+      method: "PATCH",
+      body: JSON.stringify({ section, itemId, favourited }),
+    }
+  );
+  return data.favourites;
+}

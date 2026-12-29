@@ -52,9 +52,21 @@ export interface EffectOverlayProps {
  * Contract for a single self-contained effect registered in `effects/registry.ts`.
  * Every effect is evaluated strictly from the EditDoc JSON and current frame.
  */
+export type EffectCategory =
+  | "All"
+  | "Zoom"
+  | "Motion"
+  | "Transition"
+  | "Light & Glow"
+  | "Retro"
+  | "Colour FX"
+  | "Graphics"
+  | "AI / Mask";
+
 export interface EffectDefinition {
   type: EffectType;
   label: string;
+  category?: Exclude<EffectCategory, "All">;
   description: string;
   /** Timeline block colour token */
   color: string;

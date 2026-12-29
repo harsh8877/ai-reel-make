@@ -165,3 +165,36 @@ export async function extractFilmstripThumbnails(
     .sort()
     .map((f) => path.join(outputDir, f));
 }
+
+/**
+ * Applies EBU R128 loudness normalization (`-14`, `-16`, or `-23` LUFS) via FFmpeg `loudnorm`.
+ */
+export async function normalizeLoudness(
+  inputMp4Path: string,
+  outputMp4Path: string,
+  targetLufs: -14 | -16 | -23
+): Promise<void> {
+  await execFileAsync(
+    env.FFMPEG_PATH,
+    [
+      "-y",
+      "-i",
+      inputMp4Path,
+      "-c:v",
+      "copy",
+      "-af",
+      `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11`,
+      "-c:a",
+      "aac",
+      "-b:a",
+      "192k",
+      "-movflags",
+      "+faststart",
+      outputMp4Path,
+    ],
+    {
+      timeout: 5 * 60 * 1000,
+      maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+}

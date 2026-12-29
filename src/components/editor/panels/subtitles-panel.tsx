@@ -1,11 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Download, Heart, Plus, Trash2 } from "lucide-react";
 import { Button, Slider, toast } from "@/components/ui";
-import { SUBTITLE_STYLE_REGISTRY } from "@/components/editor/remotion/subtitles";
+import {
+  SUBTITLE_CATEGORIES,
+  SUBTITLE_STYLE_REGISTRY,
+} from "@/components/editor/remotion/subtitles";
+import { LibraryToolbar } from "./library-toolbar";
 import { buildSrtFromWords, downloadSrtFile } from "@/lib/srt";
 import { useEditDocStore } from "@/stores/edit-doc-store";
+import { useFavouritesStore } from "@/stores/favourites-store";
 import type { WordCue } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
 
@@ -19,7 +24,7 @@ const HIGHLIGHT_SWATCHES = [
   "#FFFFFF",
 ];
 
-const THUMBNAIL_SAMPLE_WORDS: WordCue[] = [
+const FALLBACK_PREVIEW_WORDS: WordCue[] = [
   { text: "One", from: 0, to: 10 },
   { text: "sharp", from: 11, to: 22 },
   { text: "hook", from: 23, to: 34 },
@@ -33,12 +38,28 @@ export function SubtitlesPanel() {
   const removeWord = useEditDocStore((s) => s.removeWord);
   const setCurrentFrame = useEditDocStore((s) => s.setCurrentFrame);
 
+  const favList = useFavouritesStore((s) => s.favourites.subtitles);
+  const toggleFav = useFavouritesStore((s) => s.toggle);
+
   const [newWordText, setNewWordText] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  const [category, setCategory] = React.useState("All");
+  const [onlyFavs, setOnlyFavs] = React.useState(false);
+  const [hoveredId, setHoveredId] = React.useState<string | null>(null);
+  const [hoverTick, setHoverTick] = React.useState(0);
+
+  // Live hover preview animation cycle
+  React.useEffect(() => {
+    if (!hoveredId) return;
+    const timer = setInterval(() => {
+      setHoverTick((t) => (t + 1) % 3);
+    }, 360);
+    return () => clearInterval(timer);
+  }, [hoveredId]);
 
   if (!doc) return null;
   const { subtitleStyle, words } = doc;
 
-  // Use the user's first 3 short words for crisp live thumbnails (fallback to default sample)
   const previewWords: WordCue[] =
     words.length >= 2
       ? words.slice(0, 3).map((w, idx) => ({
@@ -46,8 +67,21 @@ export function SubtitlesPanel() {
           from: idx * 12,
           to: idx * 12 + 10,
         }))
-      : THUMBNAIL_SAMPLE_WORDS;
-  const previewActiveFrame = previewWords[1]?.from ?? 0;
+      : FALLBACK_PREVIEW_WORDS;
+
+  const filteredStyles = SUBTITLE_STYLE_REGISTRY.filter((meta) => {
+    if (onlyFavs && !favList.includes(meta.id)) return false;
+    if (!onlyFavs && category !== "All" && meta.category !== category) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        meta.name.toLowerCase().includes(q) ||
+        meta.description.toLowerCase().includes(q) ||
+        meta.category.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const handleExportSrt = () => {
     const srt = buildSrtFromWords(words, doc.fps, 4);
@@ -56,84 +90,118 @@ export function SubtitlesPanel() {
       return;
     }
     downloadSrtFile(`${doc.clipId}.srt`, srt);
-    toast.success("SRT exported", `Downloaded ${doc.clipId}.srt (${words.length} word cues).`);
+    toast.success("SRT exported", `Downloaded ${doc.clipId}.srt.`);
   };
 
   return (
-    <div className="space-y-6">
-      {/* Live 6-style thumbnail selector */}
-      <div className="space-y-2.5">
+    <div className="space-y-5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
-            Subtitle Styles (6)
+            Subtitle Styles ({SUBTITLE_STYLE_REGISTRY.length})
           </p>
           <span className="font-mono text-[10px] text-rc-muted">Max 4 words/line</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {SUBTITLE_STYLE_REGISTRY.map((meta) => {
-            const active = subtitleStyle.preset === meta.id;
-            const StyleComponent = meta.component;
+        <LibraryToolbar
+          search={search}
+          onSearchChange={setSearch}
+          placeholder="Search 20 subtitle styles…"
+          categories={SUBTITLE_CATEGORIES}
+          activeCategory={category}
+          onCategoryChange={setCategory}
+          onlyFavourites={onlyFavs}
+          onToggleFavourites={() => setOnlyFavs((v) => !v)}
+          favouritesCount={favList.length}
+        />
 
-            return (
-              <button
-                key={meta.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() =>
-                  updateSubtitleStyle({
-                    preset: meta.id,
-                    uppercase: meta.defaultUppercase,
-                  })
-                }
-                className={cn(
-                  "group flex flex-col overflow-hidden rounded-[12px] border text-left transition-all rc-focus-ring",
-                  active
-                    ? "border-[#FF7A45] bg-[#FF7A45]/[0.08] shadow-[var(--shadow-rc-glow)]"
-                    : "border-rc-border bg-rc-bg/70 hover:border-white/25 hover:bg-rc-raised"
-                )}
-              >
-                {/* Live thumbnail preview stage */}
-                <div className="relative flex h-14 w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_20%,rgba(255,122,69,0.22),transparent_65%),linear-gradient(180deg,#181822_0%,#0B0B0F_100%)] px-1.5">
-                  <div className="pointer-events-none flex items-center justify-center scale-[0.76]">
-                    <StyleComponent
-                      words={previewWords}
-                      frame={previewActiveFrame}
-                      style={{
-                        ...subtitleStyle,
-                        preset: meta.id,
-                        uppercase: meta.defaultUppercase,
-                      }}
-                      compact
-                    />
-                  </div>
-                </div>
+        {filteredStyles.length === 0 ? (
+          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+            No matching subtitle styles.
+          </div>
+        ) : (
+          <div className="grid max-h-[296px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+            {filteredStyles.map((meta) => {
+              const active = subtitleStyle.preset === meta.id;
+              const isFav = favList.includes(meta.id);
+              const isHovered = hoveredId === meta.id;
+              const StyleComponent = meta.component;
+              const activeIdx = isHovered ? hoverTick : 1;
+              const frameForThumb = previewWords[Math.min(activeIdx, previewWords.length - 1)]?.from ?? 0;
 
-                {/* Label row */}
-                <div className="flex items-center justify-between gap-1 border-t border-rc-border/70 px-2.5 py-2">
-                  <span
+              return (
+                <div
+                  key={meta.id}
+                  onMouseEnter={() => {
+                    setHoveredId(meta.id);
+                    setHoverTick(0);
+                  }}
+                  onMouseLeave={() => setHoveredId(null)}
+                  className={cn(
+                    "group relative flex flex-col overflow-hidden rounded-[12px] border text-left transition-all",
+                    active
+                      ? "border-[#FF7A45] bg-[#FF7A45]/[0.08] shadow-[var(--shadow-rc-glow)]"
+                      : "border-rc-border bg-rc-bg/70 hover:border-white/25 hover:bg-rc-raised"
+                  )}
+                >
+                  <button
+                    type="button"
+                    aria-label={`Favourite ${meta.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void toggleFav("subtitles", meta.id);
+                    }}
                     className={cn(
-                      "truncate text-[11px] font-semibold",
-                      active ? "text-white" : "text-rc-text/90"
+                      "absolute right-1.5 top-1.5 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0B0B0F]/75 backdrop-blur-sm transition-colors rc-focus-ring",
+                      isFav ? "text-[#FF3D77]" : "text-white/50 hover:text-white"
                     )}
                   >
-                    {meta.name}
-                  </span>
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-rc-gradient"
-                    />
-                  )}
+                    <Heart className={cn("h-3 w-3", isFav && "fill-current")} aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      updateSubtitleStyle({
+                        preset: meta.id,
+                        uppercase: meta.defaultUppercase,
+                      })
+                    }
+                    className="flex flex-col text-left rc-focus-ring"
+                  >
+                    <div className="relative flex h-12 w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_20%,rgba(255,122,69,0.22),transparent_65%),linear-gradient(180deg,#181822_0%,#0B0B0F_100%)] px-1">
+                      <div className="pointer-events-none flex scale-[0.72] items-center justify-center">
+                        <StyleComponent
+                          words={previewWords}
+                          frame={frameForThumb}
+                          style={{
+                            ...subtitleStyle,
+                            preset: meta.id,
+                            uppercase: meta.defaultUppercase,
+                          }}
+                          compact
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 border-t border-rc-border/70 px-2 py-1.5">
+                      <span className={cn("truncate text-[10px] font-semibold", active ? "text-white" : "text-rc-text/90")}>
+                        {meta.name}
+                      </span>
+                      <span className="shrink-0 text-[8px] uppercase text-rc-muted">
+                        {meta.category}
+                      </span>
+                    </div>
+                  </button>
                 </div>
-              </button>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Size & Position sliders */}
-      <div className="space-y-4 border-t border-rc-border pt-5">
+      {/* Size & Position */}
+      <div className="space-y-3 border-t border-rc-border pt-4">
         <Slider
           label="Font Size"
           value={subtitleStyle.fontSize}
@@ -153,7 +221,7 @@ export function SubtitlesPanel() {
       </div>
 
       {/* Highlight colour & casing */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
             Highlight Colour
@@ -162,94 +230,83 @@ export function SubtitlesPanel() {
             type="button"
             onClick={() => updateSubtitleStyle({ uppercase: !subtitleStyle.uppercase })}
             className={cn(
-              "rounded-[8px] border px-2.5 py-1 text-[11px] font-semibold transition-colors rc-focus-ring",
+              "rounded-[8px] border px-2 py-1 text-[10px] font-semibold transition-colors rc-focus-ring",
               subtitleStyle.uppercase
                 ? "border-[#FF7A45]/60 bg-[#FF7A45]/15 text-[#FF9566]"
-                : "border-rc-border bg-rc-bg text-rc-muted hover:text-rc-text"
+                : "border-rc-border bg-rc-bg text-rc-muted"
             )}
           >
-            AA Uppercase
+            AA Caps
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {HIGHLIGHT_SWATCHES.map((hex) => {
-            const selected = subtitleStyle.accentColor.toLowerCase() === hex.toLowerCase();
-            return (
-              <button
-                key={hex}
-                type="button"
-                aria-label={`Set highlight colour ${hex}`}
-                onClick={() => updateSubtitleStyle({ accentColor: hex })}
-                style={{ backgroundColor: hex }}
-                className={cn(
-                  "h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 rc-focus-ring",
-                  selected ? "border-white scale-110" : "border-white/15"
-                )}
-              />
-            );
-          })}
-
-          <label
-            title="Custom highlight colour"
-            className="relative inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-rc-border bg-rc-bg px-2 text-[10px] font-mono text-rc-muted hover:border-white/25 hover:text-rc-text"
-          >
-            <input
-              type="color"
-              value={subtitleStyle.accentColor}
-              onChange={(e) => updateSubtitleStyle({ accentColor: e.target.value })}
-              aria-label="Pick custom highlight colour"
-              className="h-3.5 w-3.5 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0"
+        <div className="flex flex-wrap items-center gap-1.5">
+          {HIGHLIGHT_SWATCHES.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              aria-label={`Set highlight ${hex}`}
+              onClick={() => updateSubtitleStyle({ accentColor: hex })}
+              style={{ backgroundColor: hex }}
+              className={cn(
+                "h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 rc-focus-ring",
+                subtitleStyle.accentColor.toLowerCase() === hex.toLowerCase()
+                  ? "scale-110 border-white"
+                  : "border-white/15"
+              )}
             />
-            <span>{subtitleStyle.accentColor.toUpperCase()}</span>
-          </label>
+          ))}
+          <input
+            type="color"
+            value={subtitleStyle.accentColor}
+            onChange={(e) => updateSubtitleStyle({ accentColor: e.target.value })}
+            aria-label="Pick custom highlight colour"
+            className="h-6 w-6 cursor-pointer rounded-full border border-rc-border bg-transparent p-0"
+          />
         </div>
       </div>
 
-      {/* Word cues editor (text + frame timestamps) */}
-      <div className="space-y-3 border-t border-rc-border pt-5">
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
-            Word Cues (frames @ 30fps)
-          </p>
-          <span className="font-mono text-[11px] tabular-nums text-rc-muted">
-            {words.length} words
+      {/* Word cues */}
+      <div className="space-y-2.5 border-t border-rc-border pt-4">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-semibold uppercase tracking-[0.08em] text-rc-muted">
+            Word Cues ({words.length})
           </span>
         </div>
 
-        <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
           {words.map((word, idx) => (
             <div
               key={`${idx}-${word.from}`}
-              className="grid grid-cols-[1fr_50px_50px_28px] items-center gap-1.5 rounded-[10px] border border-rc-border bg-rc-bg/60 p-1.5"
+              className="grid grid-cols-[1fr_46px_46px_26px] items-center gap-1 rounded-[8px] border border-rc-border bg-rc-bg/60 p-1"
             >
               <input
                 type="text"
                 value={word.text}
-                aria-label={`Word ${idx + 1} text`}
+                aria-label={`Word ${idx + 1}`}
                 onFocus={() => setCurrentFrame(word.from)}
                 onChange={(e) => updateWord(idx, { text: e.target.value })}
-                className="min-w-0 rounded-[6px] bg-transparent px-2 py-1 text-xs font-medium text-rc-text outline-none focus:bg-rc-raised"
+                className="min-w-0 rounded bg-transparent px-1.5 py-0.5 text-xs text-rc-text outline-none focus:bg-rc-raised"
               />
               <input
                 type="number"
                 value={word.from}
-                aria-label={`Word ${idx + 1} start frame`}
+                aria-label={`Word ${idx + 1} from`}
                 onChange={(e) => updateWord(idx, { from: Number(e.target.value) })}
-                className="w-full rounded-[6px] border border-white/[0.06] bg-rc-surface px-1 py-1 text-center font-mono text-[11px] tabular-nums text-rc-text outline-none focus:border-[#FF7A45]"
+                className="w-full rounded border border-white/[0.06] bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
               />
               <input
                 type="number"
                 value={word.to}
-                aria-label={`Word ${idx + 1} end frame`}
+                aria-label={`Word ${idx + 1} to`}
                 onChange={(e) => updateWord(idx, { to: Number(e.target.value) })}
-                className="w-full rounded-[6px] border border-white/[0.06] bg-rc-surface px-1 py-1 text-center font-mono text-[11px] tabular-nums text-rc-text outline-none focus:border-[#FF7A45]"
+                className="w-full rounded border border-white/[0.06] bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
               />
               <button
                 type="button"
-                aria-label={`Remove word ${word.text}`}
+                aria-label={`Remove ${word.text}`}
                 onClick={() => removeWord(idx)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-rc-muted transition-colors hover:bg-rc-danger/15 hover:text-rc-danger rc-focus-ring"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:text-rc-danger"
               >
                 <Trash2 className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -271,31 +328,17 @@ export function SubtitlesPanel() {
             value={newWordText}
             onChange={(e) => setNewWordText(e.target.value)}
             placeholder="Add word cue…"
-            className="h-9 min-w-0 flex-1 rounded-[10px] border border-rc-border bg-rc-bg px-3 text-xs text-rc-text placeholder:text-rc-muted outline-none focus:border-[#FF7A45]"
+            className="h-8 min-w-0 flex-1 rounded-[8px] border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-[#FF7A45]"
           />
-          <Button
-            type="submit"
-            size="sm"
-            variant="secondary"
-            leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-          >
+          <Button type="submit" size="sm" variant="secondary" leftIcon={<Plus className="h-3.5 w-3.5" />} className="h-8">
             Add
           </Button>
         </form>
       </div>
 
-      {/* SRT Export */}
-      <div className="border-t border-rc-border pt-4">
-        <Button
-          size="sm"
-          variant="outline"
-          fullWidth
-          leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={handleExportSrt}
-        >
-          Export SRT
-        </Button>
-      </div>
+      <Button size="sm" variant="outline" fullWidth leftIcon={<Download className="h-3.5 w-3.5" />} onClick={handleExportSrt}>
+        Export SRT
+      </Button>
     </div>
   );
 }

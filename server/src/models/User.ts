@@ -30,6 +30,11 @@ const userSchema = new Schema(
       required: true,
       default: () => getNextUtcMidnight(),
     },
+    favourites: {
+      subtitles: { type: [String], default: [] },
+      colours: { type: [String], default: [] },
+      effects: { type: [String], default: [] },
+    },
   },
   {
     timestamps: true,

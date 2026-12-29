@@ -44,7 +44,21 @@ export type SubtitleStylePreset =
   | "paper-label"
   | "gradient"
   | "minimal-serif"
-  | "box-highlight";
+  | "box-highlight"
+  | "karaoke-bar"
+  | "underline-snap"
+  | "outline-stroke"
+  | "neon-pill"
+  | "typewriter-mono"
+  | "split-shadow"
+  | "glass-card"
+  | "magazine-italic"
+  | "comic-burst"
+  | "news-ticker"
+  | "double-line"
+  | "cinema-yellow"
+  | "retro-vhs"
+  | "pulse-dot";
 
 export interface SubtitleStyleConfig {
   preset: SubtitleStylePreset;
@@ -62,7 +76,30 @@ export type EffectType =
   | "bw-moment"
   | "keyword-stack"
   | "progress-bar"
-  | "text-behind-speaker";
+  | "text-behind-speaker"
+  | "shake-impact"
+  | "zoom-out-reveal"
+  | "handheld-drift"
+  | "whip-pan-left"
+  | "whip-pan-right"
+  | "dip-to-black"
+  | "dip-to-white"
+  | "iris-reveal"
+  | "slide-up-reveal"
+  | "blur-focus-pull"
+  | "vignette-pulse"
+  | "warm-flare"
+  | "rgb-split"
+  | "scanlines"
+  | "film-grain"
+  | "letterbox-bars"
+  | "frame-border"
+  | "lower-third-tag"
+  | "rec-badge"
+  | "chapter-banner"
+  | "duotone-wash"
+  | "freeze-tint"
+  | "spotlight-focus";
 
 export interface EffectItem {
   id: string;
@@ -72,7 +109,23 @@ export interface EffectItem {
   params: Record<string, number | string | boolean>;
 }
 
-export type ColourPresetId = "natural" | "warm" | "cool" | "mono" | "cinematic";
+export type ColourPresetId =
+  | "natural"
+  | "warm"
+  | "cool"
+  | "mono"
+  | "cinematic"
+  | "teal-orange"
+  | "golden-hour"
+  | "arctic-blue"
+  | "noir-contrast"
+  | "vintage-fade"
+  | "cyber-neon"
+  | "pastel-soft"
+  | "emerald-mood"
+  | "sunset-coral"
+  | "sepia-classic"
+  | "punch-vivid";
 
 export interface ColourGrading {
   strength: number;
@@ -84,6 +137,45 @@ export interface ColourGrading {
   preset: ColourPresetId;
 }
 
+export type AssetKind = "music" | "sfx" | "image";
+
+export interface AudioTrackItem {
+  id: string;
+  assetId: string;
+  kind: "music" | "sfx";
+  name: string;
+  url?: string;
+  from: number;
+  to: number;
+  volume: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+  autoDuck: boolean;
+  duckLevel: number;
+}
+
+export interface ImageOverlayItem {
+  id: string;
+  assetId: string;
+  name: string;
+  url?: string;
+  from: number;
+  to: number;
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+}
+
+export type LoudnessTargetLufs = -14 | -16 | -23;
+
+export interface AudioMixConfig {
+  speechVolume: number;
+  targetLufs: LoudnessTargetLufs;
+}
+
 export interface EditDoc {
   clipId: string;
   fps: 30;
@@ -91,6 +183,9 @@ export interface EditDoc {
   segments?: SegmentItem[];
   markers?: MarkerItem[];
   crop?: CropConfig;
+  audioTracks?: AudioTrackItem[];
+  imageOverlays?: ImageOverlayItem[];
+  audioMix?: AudioMixConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];
