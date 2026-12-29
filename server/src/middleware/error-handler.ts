@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import mongoose from "mongoose";
 import { ZodError } from "zod";
 import { env } from "../config/env.js";
+import { logJson, recordErrorEvent } from "../services/logger.js";
 
 export class AppError extends Error {
   readonly statusCode: number;
@@ -23,7 +24,7 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
   );
 };
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       error: {
@@ -77,7 +78,25 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
-  console.error("[error]", err);
+  const message = err instanceof Error ? err.message : "Internal server error";
+  logJson("error", "unhandled_api_error", {
+    requestId: req.requestId,
+    method: req.method,
+    route: req.originalUrl,
+    userId: req.authUser?.userId?.toString(),
+    message,
+  });
+
+  void recordErrorEvent({
+    source: "api",
+    level: "error",
+    code: "INTERNAL_ERROR",
+    message,
+    route: `${req.method} ${req.originalUrl}`,
+    requestId: req.requestId,
+    userId: req.authUser?.userId?.toString(),
+    stack: err instanceof Error ? err.stack : undefined,
+  });
 
   res.status(500).json({
     error: {
@@ -85,9 +104,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       message:
         env.NODE_ENV === "production"
           ? "An unexpected server error occurred"
-          : err instanceof Error
-            ? err.message
-            : "Internal server error",
+          : message,
+      ...(req.requestId ? { requestId: req.requestId } : {}),
     },
   });
 };

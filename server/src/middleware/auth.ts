@@ -36,11 +36,18 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
       return;
     }
 
-    const email = decoded.email ?? `${decoded.uid}@no-email.local`;
+    const email = (decoded.email ?? `${decoded.uid}@no-email.local`).toLowerCase();
     const displayName =
       typeof decoded.name === "string" && decoded.name.trim().length > 0
         ? decoded.name.trim()
         : undefined;
+
+    const adminEmailSet = new Set(
+      env.ADMIN_EMAILS.split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const shouldBootstrapAdmin = adminEmailSet.has(email);
 
     const user = await User.findOneAndUpdate(
       { firebaseUid: decoded.uid },
@@ -56,20 +63,45 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
         $set: {
           email,
           ...(displayName ? { displayName } : {}),
+          ...(shouldBootstrapAdmin ? { role: "admin" } : {}),
         },
       },
       { new: true, upsert: true }
     );
+
+    if (user.isBlocked) {
+      next(
+        new AppError(
+          403,
+          "USER_BLOCKED",
+          user.blockedReason ||
+            "Your account has been suspended by an administrator. Contact support if you believe this is a mistake."
+        )
+      );
+      return;
+    }
 
     req.authUser = {
       userId: user._id,
       firebaseUid: decoded.uid,
       email: user.email,
       displayName: user.displayName ?? undefined,
+      role: user.role === "admin" ? "admin" : "user",
     };
 
     next();
   } catch (err) {
     next(err);
   }
+};
+
+/**
+ * Role guard ensuring only authenticated administrators can access `/api/admin/*`.
+ */
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+  if (!req.authUser || req.authUser.role !== "admin") {
+    next(new AppError(403, "ADMIN_REQUIRED", "Administrator privileges are required."));
+    return;
+  }
+  next();
 };

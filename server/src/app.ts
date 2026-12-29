@@ -1,9 +1,11 @@
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { ALLOWED_ORIGINS, env } from "./config/env.js";
 import { globalRateLimiter } from "./middleware/rate-limit.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import { logJson } from "./services/logger.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { projectRouter } from "./routes/project.routes.js";
 import { jobRouter } from "./routes/job.routes.js";
@@ -12,6 +14,8 @@ import { assetRouter } from "./routes/asset.routes.js";
 import { userRouter } from "./routes/user.routes.js";
 import { generationRouter } from "./routes/generation.routes.js";
 import { billingRouter, razorpayWebhookHandler } from "./routes/billing.routes.js";
+import { adminRouter } from "./routes/admin.routes.js";
+import { monitoringRouter, reportRouter } from "./routes/report.routes.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -20,6 +24,25 @@ export function createApp(): express.Express {
 
   // Security headers
   app.use(helmet());
+
+  // Request correlation ID & structured JSON request log
+  app.use((req, res, next) => {
+    const start = Date.now();
+    const requestId = crypto.randomUUID();
+    req.requestId = requestId;
+    res.setHeader("X-Request-Id", requestId);
+    res.on("finish", () => {
+      if (req.originalUrl === "/health") return;
+      logJson(res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info", "http_request", {
+        requestId,
+        method: req.method,
+        path: req.originalUrl,
+        status: res.statusCode,
+        durationMs: Date.now() - start,
+      });
+    });
+    next();
+  });
 
   // Strict CORS allowlist
   app.use(
@@ -67,6 +90,9 @@ export function createApp(): express.Express {
   app.use("/api/users", userRouter);
   app.use("/api/generations", generationRouter);
   app.use("/api/billing", billingRouter);
+  app.use("/api/admin", adminRouter);
+  app.use("/api/reports", reportRouter);
+  app.use("/api/monitoring", monitoringRouter);
 
   // 404 + central error handler
   app.use(notFoundHandler);

@@ -537,6 +537,21 @@ export function LandingPage() {
             <Link href="/projects" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
               Projects
             </Link>
+            <Link href="/generate" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
+              Generate
+            </Link>
+            <Link href="/help" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
+              Help
+            </Link>
+            <Link href="/contact" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
+              Contact
+            </Link>
+            <Link href="/terms" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
+              Terms
+            </Link>
+            <Link href="/privacy" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
+              Privacy
+            </Link>
             <Link href="/styleguide" className="transition-colors hover:text-rc-text rc-focus-ring rounded">
               Styleguide
             </Link>

@@ -869,6 +869,7 @@ export interface UserProfileResponse {
     firebaseUid: string;
     email: string;
     displayName: string;
+    role: "user" | "admin";
     plan: "free" | "pro";
     planName: string;
     planExpiresAt: string | null;
@@ -1004,4 +1005,264 @@ export async function verifyBillingPayment(payload: {
 export async function getBillingHistory(): Promise<ApiBillingOrder[]> {
   const data = await apiFetch<{ orders: ApiBillingOrder[] }>("/api/billing/history");
   return data.orders;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Abuse Reporting, Client Error Monitoring & Role-Protected Admin Panel      */
+/* -------------------------------------------------------------------------- */
+
+export type ReportCategory =
+  | "copyright"
+  | "harassment"
+  | "explicit_content"
+  | "violence"
+  | "fraud_spam"
+  | "security"
+  | "support"
+  | "other";
+
+export async function submitReport(payload: {
+  reporterEmail: string;
+  category: ReportCategory;
+  targetType?: "project" | "clip" | "user" | "generation" | "general";
+  targetId?: string;
+  subject: string;
+  details: string;
+}): Promise<{ reportId: string; status: string; message: string }> {
+  const baseUrl = getApiBaseUrl();
+  const res = await fetch(`${baseUrl}/api/reports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const data = (await res.json()) as { error?: { message?: string } };
+      if (data.error?.message) message = data.error.message;
+    } catch {
+      // keep fallback
+    }
+    throw new ApiError("REPORT_FAILED", message, { status: res.status });
+  }
+  return (await res.json()) as { reportId: string; status: string; message: string };
+}
+
+export async function reportClientError(payload: {
+  message: string;
+  route?: string;
+  stack?: string;
+  code?: string;
+}): Promise<void> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    await fetch(`${baseUrl}/api/monitoring/client-error`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Monitoring must never break UX
+  }
+}
+
+export interface AdminOverview {
+  users: { total: number; blocked: number; pro: number };
+  projects: { total: number; pendingModeration: number };
+  jobs: { active: number; failed: number };
+  reports: { open: number };
+  errors: { unresolved: number };
+  aiCost: {
+    todayUsd: number;
+    todayCount: number;
+    totalCompletedUsd: number;
+    totalCompletedCount: number;
+  };
+  latestBackup: {
+    _id: string;
+    r2Key: string;
+    sizeBytes: number;
+    createdAt: string;
+  } | null;
+}
+
+export interface AdminUserRow {
+  _id: string;
+  email: string;
+  displayName?: string;
+  role: "user" | "admin";
+  plan: "free" | "pro";
+  creditsBalance: number;
+  isBlocked: boolean;
+  blockedReason?: string;
+  createdAt: string;
+}
+
+export interface AdminJobRow {
+  _id: string;
+  type: string;
+  status: string;
+  step: string;
+  progress: number;
+  message: string;
+  errorMessage?: string;
+  userId?: { email?: string; displayName?: string } | string;
+  projectId?: { title?: string } | string;
+  createdAt: string;
+}
+
+export interface AdminErrorEvent {
+  _id: string;
+  source: string;
+  level: string;
+  code?: string;
+  message: string;
+  route?: string;
+  requestId?: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface AdminReportRow {
+  _id: string;
+  reporterEmail: string;
+  category: ReportCategory;
+  targetType: string;
+  targetId?: string;
+  subject: string;
+  details: string;
+  status: "open" | "reviewing" | "resolved" | "dismissed";
+  resolutionNote?: string;
+  createdAt: string;
+}
+
+export interface AdminModerationProject {
+  _id: string;
+  title: string;
+  fileName: string;
+  fileSizeBytes: number;
+  status: string;
+  moderationStatus: "pending" | "approved" | "flagged" | "removed";
+  moderationReason?: string;
+  userId?: { email?: string; displayName?: string; isBlocked?: boolean } | string;
+  createdAt: string;
+}
+
+export interface AdminBackupRow {
+  _id: string;
+  r2Key: string;
+  triggeredBy: string;
+  sizeBytes: number;
+  status: "completed" | "failed";
+  errorMessage?: string;
+  documentCounts: Record<string, number>;
+  createdAt: string;
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  return apiFetch("/api/admin/overview");
+}
+
+export async function getAdminUsers(): Promise<AdminUserRow[]> {
+  const data = await apiFetch<{ users: AdminUserRow[] }>("/api/admin/users");
+  return data.users;
+}
+
+export async function setAdminUserBlocked(
+  userId: string,
+  blocked: boolean,
+  reason?: string
+): Promise<AdminUserRow> {
+  const data = await apiFetch<{ user: AdminUserRow }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/block`,
+    { method: "PATCH", body: JSON.stringify({ blocked, reason }) }
+  );
+  return data.user;
+}
+
+export async function getAdminJobs(): Promise<AdminJobRow[]> {
+  const data = await apiFetch<{ jobs: AdminJobRow[] }>("/api/admin/jobs");
+  return data.jobs;
+}
+
+export async function getAdminFailures(): Promise<{
+  failedJobs: AdminJobRow[];
+  failedGenerations: Array<{
+    _id: string;
+    type: string;
+    status: string;
+    prompt: string;
+    errorMessage?: string;
+    safetyReason?: string;
+    userId?: { email?: string } | string;
+    updatedAt: string;
+  }>;
+  errorEvents: AdminErrorEvent[];
+}> {
+  return apiFetch("/api/admin/failures");
+}
+
+export async function resolveAdminError(errorId: string): Promise<void> {
+  await apiFetch(`/api/admin/errors/${encodeURIComponent(errorId)}/resolve`, {
+    method: "PATCH",
+  });
+}
+
+export async function getAdminAiCost(): Promise<{
+  dailySiteLedger: Array<{
+    _id: string;
+    dayKey: string;
+    reservedUsd: number;
+    jobCount: number;
+  }>;
+  byModel: Array<{ _id: string; totalUsd: number; count: number }>;
+  topUsers: Array<{ userId: string; email: string; totalUsd: number; count: number }>;
+}> {
+  return apiFetch("/api/admin/ai-cost");
+}
+
+export async function getAdminModeration(): Promise<AdminModerationProject[]> {
+  const data = await apiFetch<{ projects: AdminModerationProject[] }>("/api/admin/moderation");
+  return data.projects;
+}
+
+export async function moderateProject(
+  projectId: string,
+  status: "approved" | "flagged" | "removed",
+  reason?: string
+): Promise<AdminModerationProject> {
+  const data = await apiFetch<{ project: AdminModerationProject }>(
+    `/api/admin/moderation/${encodeURIComponent(projectId)}`,
+    { method: "PATCH", body: JSON.stringify({ status, reason }) }
+  );
+  return data.project;
+}
+
+export async function getAdminReports(): Promise<AdminReportRow[]> {
+  const data = await apiFetch<{ reports: AdminReportRow[] }>("/api/admin/reports");
+  return data.reports;
+}
+
+export async function updateAdminReport(
+  reportId: string,
+  status: AdminReportRow["status"],
+  resolutionNote?: string
+): Promise<AdminReportRow> {
+  const data = await apiFetch<{ report: AdminReportRow }>(
+    `/api/admin/reports/${encodeURIComponent(reportId)}`,
+    { method: "PATCH", body: JSON.stringify({ status, resolutionNote }) }
+  );
+  return data.report;
+}
+
+export async function getAdminBackups(): Promise<AdminBackupRow[]> {
+  const data = await apiFetch<{ backups: AdminBackupRow[] }>("/api/admin/backups");
+  return data.backups;
+}
+
+export async function triggerAdminBackup(): Promise<AdminBackupRow> {
+  const data = await apiFetch<{ backup: AdminBackupRow }>("/api/admin/backups", {
+    method: "POST",
+  });
+  return data.backup;
 }

@@ -20,6 +20,25 @@ const userSchema = new Schema(
       type: String,
       trim: true,
     },
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user",
+      index: true,
+    },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    blockedReason: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+    },
+    blockedAt: {
+      type: Date,
+    },
     plan: {
       type: String,
       enum: ["free", "pro"],

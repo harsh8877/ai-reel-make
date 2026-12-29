@@ -28,6 +28,7 @@ import { Project } from "../models/Project.js";
 import { Job } from "../models/Job.js";
 import { Clip } from "../models/Clip.js";
 import { probeMediaDuration } from "../services/ffprobe.js";
+import { checkPromptSafety } from "../services/safety-filter.js";
 import {
   assertStorageQuota,
   consumeCredits,
@@ -58,6 +59,16 @@ projectRouter.post(
   asyncHandler(async (req, res) => {
     const authUser = req.authUser!;
     const body = req.body as CreateProjectBody;
+
+    // Pre-flight upload metadata moderation check
+    const modCheck = checkPromptSafety(`${body.title ?? ""} ${body.fileName}`);
+    if (!modCheck.allowed && modCheck.category !== "INVALID_PROMPT") {
+      throw new AppError(
+        400,
+        "MODERATION_BLOCKED",
+        modCheck.reason || "Upload metadata rejected by moderation policy."
+      );
+    }
 
     // Enforce plan storage limit and deduct upload credits atomically on the server
     await assertStorageQuota(authUser.userId, body.fileSizeBytes);

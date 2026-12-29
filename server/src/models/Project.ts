@@ -60,6 +60,24 @@ const projectSchema = new Schema(
       default: "awaiting_upload",
       index: true,
     },
+    moderationStatus: {
+      type: String,
+      enum: ["pending", "approved", "flagged", "removed"],
+      default: "pending",
+      index: true,
+    },
+    moderationReason: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+    },
+    moderatedBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
+    moderatedAt: {
+      type: Date,
+    },
     errorMessage: {
       type: String,
       trim: true,

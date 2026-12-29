@@ -373,14 +373,27 @@ function SettingsWorkspace() {
           </p>
         </div>
 
-        <Button
-          size="sm"
-          variant="secondary"
-          leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={() => void loadAll()}
-        >
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {profile.role === "admin" && (
+            <Link href="/admin">
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />}
+              >
+                Admin Panel
+              </Button>
+            </Link>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => void loadAll()}
+          >
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Tabs */}

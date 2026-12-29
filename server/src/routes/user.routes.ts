@@ -56,6 +56,7 @@ userRouter.get(
         firebaseUid: user.firebaseUid,
         email: user.email,
         displayName: user.displayName ?? "",
+        role: user.role === "admin" ? "admin" : "user",
         plan: planId,
         planName: plan.name,
         planExpiresAt: user.planExpiresAt ?? null,

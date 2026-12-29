@@ -83,6 +83,10 @@ const envSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   RAZORPAY_PRO_AMOUNT_PAISE: z.coerce.number().int().positive().default(49900), // INR 499.00
   RAZORPAY_PRO_CURRENCY: z.string().default("INR"),
+
+  // Admin Bootstrap (comma-separated lowercase emails automatically granted admin role)
+  ADMIN_EMAILS: z.string().default(""),
+  BACKUP_PREFIX: z.string().default("backups"),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;
