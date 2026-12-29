@@ -42,6 +42,15 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
     setMobileOpen(false);
   }, [pathname]);
 
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   const handleUploadAction = () => {
     setMobileOpen(false);
     onUploadClick?.();
@@ -61,7 +70,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex h-8 items-center rounded-[9px] px-3 text-[13px] font-medium text-rc-muted transition-colors hover:bg-white/[0.05] hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium text-rc-muted transition-colors hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
             >
               {item.label}
             </Link>
@@ -74,10 +83,10 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex h-8 items-center rounded-[9px] px-3 text-[13px] font-medium transition-colors rc-focus-ring",
+                  "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors rc-focus-ring",
                   isActive
                     ? "border border-white/10 bg-rc-raised text-rc-text shadow-[var(--shadow-rc-sm)]"
-                    : "border border-transparent text-rc-muted hover:bg-white/[0.05] hover:text-rc-text"
+                    : "border border-transparent text-rc-muted hover:bg-white/[0.06] hover:text-rc-text"
                 )}
               >
                 {item.label}
@@ -216,6 +225,24 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                   </Link>
                 );
               })}
+
+              <div className="my-2 h-px bg-rc-border" aria-hidden="true" />
+              <div className="grid grid-cols-2 gap-1.5 px-1">
+                <Link
+                  href="/help"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex h-9 items-center justify-center rounded-[10px] border border-rc-border bg-rc-surface/60 text-xs font-medium text-rc-muted hover:text-rc-text rc-focus-ring"
+                >
+                  Help
+                </Link>
+                <Link
+                  href="/contact"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex h-9 items-center justify-center rounded-[10px] border border-rc-border bg-rc-surface/60 text-xs font-medium text-rc-muted hover:text-rc-text rc-focus-ring"
+                >
+                  Contact
+                </Link>
+              </div>
 
               <div className="space-y-2 pt-3 sm:hidden">
                 {user ? (

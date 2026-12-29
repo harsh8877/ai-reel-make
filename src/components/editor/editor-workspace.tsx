@@ -247,14 +247,18 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     else player.play();
   }, []);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts: Space play/pause, ArrowLeft/ArrowRight seek, Ctrl/Cmd+Z undo,
+  // Ctrl/Cmd+Shift+Z or Ctrl+Y redo, S split, Del delete segment, M marker, L loop.
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
       const isTyping =
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
         target?.isContentEditable;
+      const isInteractive = tag === "BUTTON" || tag === "A";
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -267,42 +271,53 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         redo();
         return;
       }
-      if (e.code === "Space" && !isTyping && !exportOpen && !jsonOpen) {
+      if (isTyping || exportOpen || jsonOpen) return;
+
+      if (e.code === "Space" && !isInteractive) {
         e.preventDefault();
         handleTogglePlay();
         return;
       }
 
-      if (!isTyping && !exportOpen && !jsonOpen) {
-        const key = e.key.toLowerCase();
-        if (key === "s" && !e.ctrlKey && !e.metaKey) {
-          e.preventDefault();
-          const cur = useEditDocStore.getState().currentFrame;
-          if (splitAtFrame(cur)) {
-            toast({ title: "Split segment", description: `Cut at frame ${cur}.` });
-          }
-        } else if ((e.key === "Delete" || e.key === "Backspace") && selectedSegmentId) {
-          e.preventDefault();
-          deleteSegment(selectedSegmentId);
-        } else if (key === "m") {
-          e.preventDefault();
-          const cur = useEditDocStore.getState().currentFrame;
-          addMarker(cur, `Marker ${cur}f`);
-          toast({ title: "Marker added", description: `Pinned at frame ${cur}.` });
-        } else if (key === "l") {
-          e.preventDefault();
-          if (loopEnabled) {
-            setLoopEnabled(false);
-          } else {
-            const currentDoc = useEditDocStore.getState().doc;
-            if (currentDoc) {
-              const segs = getEffectiveSegments(currentDoc);
-              const seg = segs.find((s) => s.id === selectedSegmentId) ?? segs[0];
-              if (seg) {
-                setLoopSelection({ from: seg.from, to: seg.to });
-                setLoopEnabled(true);
-                handleSeek(seg.from);
-              }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        // Let range sliders and role="tablist" handle native arrow keys
+        if (target?.getAttribute("role") === "tab") return;
+        e.preventDefault();
+        const store = useEditDocStore.getState();
+        const step = e.shiftKey ? EDITOR_FPS * 5 : e.altKey ? 1 : EDITOR_FPS;
+        const delta = e.key === "ArrowRight" ? step : -step;
+        handleSeek(Math.max(0, Math.min(store.totalFrames - 1, store.currentFrame + delta)));
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "s" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const cur = useEditDocStore.getState().currentFrame;
+        if (splitAtFrame(cur)) {
+          toast({ title: "Split segment", description: `Cut at frame ${cur}.` });
+        }
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !isInteractive && selectedSegmentId) {
+        e.preventDefault();
+        deleteSegment(selectedSegmentId);
+      } else if (key === "m") {
+        e.preventDefault();
+        const cur = useEditDocStore.getState().currentFrame;
+        addMarker(cur, `Marker ${cur}f`);
+        toast({ title: "Marker added", description: `Pinned at frame ${cur}.` });
+      } else if (key === "l") {
+        e.preventDefault();
+        if (loopEnabled) {
+          setLoopEnabled(false);
+        } else {
+          const currentDoc = useEditDocStore.getState().doc;
+          if (currentDoc) {
+            const segs = getEffectiveSegments(currentDoc);
+            const seg = segs.find((s) => s.id === selectedSegmentId) ?? segs[0];
+            if (seg) {
+              setLoopSelection({ from: seg.from, to: seg.to });
+              setLoopEnabled(true);
+              handleSeek(seg.from);
             }
           }
         }
@@ -602,9 +617,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       </header>
 
       {/* MIDDLE WORKSPACE */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 min-[900px]:grid-cols-[310px_minmax(0,1fr)_320px] xl:grid-cols-[336px_minmax(0,1fr)_348px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 min-[900px]:grid-cols-[336px_minmax(0,1fr)_312px] xl:grid-cols-[364px_minmax(0,1fr)_344px]">
         <aside className="hidden min-h-0 flex-col border-r border-rc-border bg-rc-surface/70 min-[900px]:flex">
-          <div className="border-b border-rc-border p-3 overflow-x-auto">
+          <div className="overflow-x-auto border-b border-rc-border p-2.5">
             <Tabs
               items={[
                 { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
@@ -617,6 +632,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
               value={leftTab}
               onValueChange={(v) => setLeftTab(v as LeftTabId)}
               layoutId="editor-left-panel-tabs"
+              size="sm"
               className="w-full justify-between"
             />
           </div>
@@ -668,7 +684,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       </div>
 
       {/* MOBILE BOTTOM BAR (< 900px) */}
-      <div className="flex shrink-0 items-center justify-around gap-1 border-t border-rc-border bg-rc-surface px-1 py-1.5 min-[900px]:hidden">
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-t border-rc-border bg-rc-surface px-2 py-1.5 min-[900px]:hidden">
         {(
           [
             { id: "subtitles", label: "Subs", icon: Captions },
@@ -685,7 +701,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             type="button"
             onClick={() => setMobileSheet(id)}
             className={cn(
-              "flex flex-1 flex-col items-center gap-0.5 rounded-[10px] py-1.5 text-[10px] font-medium transition-colors rc-focus-ring",
+              "flex min-w-[52px] flex-1 shrink-0 flex-col items-center gap-0.5 rounded-[10px] px-1 py-1.5 text-[10px] font-medium transition-colors rc-focus-ring",
               mobileSheet === id ? "bg-rc-raised text-[#FF8866]" : "text-rc-muted hover:text-rc-text"
             )}
           >

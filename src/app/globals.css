@@ -8,7 +8,7 @@
   --color-rc-border: rgba(255, 255, 255, 0.08);
   --color-rc-border-strong: rgba(255, 255, 255, 0.16);
   --color-rc-text: #f4f4f6;
-  --color-rc-muted: #9a9aa8;
+  --color-rc-muted: #a7a7b6;
   --color-rc-accent-start: #ff7a45;
   --color-rc-accent-end: #ff3d77;
 
@@ -142,6 +142,16 @@ body {
 .rc-indeterminate {
   animation: rc-indeterminate 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .rc-shimmer::after,
+  .rc-indeterminate {
+    animation: none;
+  }
 }
 
 /* Subtle custom dark scrollbars */

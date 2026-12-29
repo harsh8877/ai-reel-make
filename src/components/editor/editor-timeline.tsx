@@ -260,6 +260,9 @@ export function EditorTimeline({
             <span className="hidden text-rc-muted md:inline">
               {currentFrame}f / {safeTotal}f
             </span>
+            <span className="hidden rounded-md border border-white/10 bg-rc-raised/80 px-2 py-0.5 text-[10px] text-rc-muted xl:inline">
+              Space Play · ←/→ Seek · Ctrl+Z Undo
+            </span>
           </div>
         </div>
 

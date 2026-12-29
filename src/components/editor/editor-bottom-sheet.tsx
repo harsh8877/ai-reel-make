@@ -22,13 +22,22 @@ export function EditorBottomSheet({
 }: EditorBottomSheetProps) {
   const prefersReducedMotion = useReducedMotion();
 
+  const panelRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const focusTimer = setTimeout(() => panelRef.current?.focus(), 10);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      clearTimeout(focusTimer);
+    };
   }, [open, onClose]);
 
   return (
@@ -50,11 +59,13 @@ export function EditorBottomSheet({
           />
 
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
             initial={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 flex max-h-[76dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/15 bg-rc-surface shadow-[var(--shadow-rc-lg)]"
+            className="relative z-10 flex max-h-[76dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/15 bg-rc-surface shadow-[var(--shadow-rc-lg)] outline-none"
           >
             {/* Drag handle bar */}
             <div className="flex justify-center pt-2.5 pb-1">

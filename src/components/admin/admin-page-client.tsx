@@ -275,6 +275,7 @@ function AdminWorkspace() {
           value={tab}
           onValueChange={(v) => setTab(v as AdminTab)}
           layoutId="admin-panel-tabs"
+          size="sm"
         />
       </div>
 

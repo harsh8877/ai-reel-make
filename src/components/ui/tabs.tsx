@@ -21,6 +21,7 @@ export interface TabsProps {
   value: string;
   onValueChange: (value: string) => void;
   variant?: TabsVariant;
+  size?: "sm" | "md";
   disabled?: boolean;
   isLoading?: boolean;
   layoutId?: string;
@@ -34,6 +35,7 @@ export function Tabs({
   value,
   onValueChange,
   variant = "pill",
+  size = "md",
   disabled = false,
   isLoading = false,
   layoutId,
@@ -113,8 +115,10 @@ export function Tabs({
               if (!itemDisabled) onValueChange(item.id);
             }}
             className={cn(
-              "relative inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors duration-150 rc-focus-ring",
-              variant === "pill" && "h-9 rounded-[10px] px-3.5",
+              "relative inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors duration-150 rc-focus-ring",
+              size === "sm" ? "gap-1.5 text-xs" : "gap-2 text-sm",
+              variant === "pill" &&
+                (size === "sm" ? "h-8 rounded-[9px] px-2" : "h-9 rounded-[10px] px-3.5"),
               variant === "underline" && "h-10 px-3 pb-2.5",
               isActive
                 ? "text-rc-text"
