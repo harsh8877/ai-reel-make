@@ -108,7 +108,7 @@ projectRouter.post(
 
 /**
  * GET /api/projects
- * Lists only projects belonging to the authenticated user.
+ * Lists only projects belonging to the authenticated user with clip counts and latest job.
  */
 projectRouter.get(
   "/",
@@ -118,7 +118,27 @@ projectRouter.get(
       .sort({ createdAt: -1 })
       .lean();
 
-    res.json({ projects });
+    const enriched = await Promise.all(
+      projects.map(async (project) => {
+        const [reelsCount, latestJob] = await Promise.all([
+          Clip.countDocuments({ projectId: project._id, userId: authUser.userId }),
+          Job.findOne({
+            projectId: project._id,
+            userId: authUser.userId,
+            type: "ingest_and_generate",
+          })
+            .sort({ createdAt: -1 })
+            .lean(),
+        ]);
+        return {
+          ...project,
+          reelsCount,
+          latestJob: latestJob ?? null,
+        };
+      })
+    );
+
+    res.json({ projects: enriched });
   })
 );
 
@@ -140,14 +160,21 @@ projectRouter.get(
       throw new AppError(404, "PROJECT_NOT_FOUND", "Project not found");
     }
 
-    const latestJob = await Job.findOne({
-      projectId: project._id,
-      userId: authUser.userId,
-    })
-      .sort({ createdAt: -1 })
-      .lean();
+    const [latestJob, reelsCount] = await Promise.all([
+      Job.findOne({
+        projectId: project._id,
+        userId: authUser.userId,
+        type: "ingest_and_generate",
+      })
+        .sort({ createdAt: -1 })
+        .lean(),
+      Clip.countDocuments({ projectId: project._id, userId: authUser.userId }),
+    ]);
 
-    res.json({ project, latestJob });
+    res.json({
+      project: { ...project, reelsCount },
+      latestJob: latestJob ?? null,
+    });
   })
 );
 
@@ -291,6 +318,58 @@ projectRouter.post(
         remaining: quota.remaining,
       },
     });
+  })
+);
+
+/**
+ * POST /api/projects/:id/retry
+ * Re-enqueues processing for a failed project whose video already exists on R2.
+ */
+projectRouter.post(
+  "/:id/retry",
+  uploadRateLimiter,
+  validate({ params: projectIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const project = await Project.findOne({
+      _id: req.params.id,
+      userId: authUser.userId,
+    });
+
+    if (!project) {
+      throw new AppError(404, "PROJECT_NOT_FOUND", "Project not found");
+    }
+
+    if (project.status !== "failed") {
+      throw new AppError(
+        409,
+        "PROJECT_NOT_RETRYABLE",
+        `Only failed projects can be retried (current status: "${project.status}")`
+      );
+    }
+
+    project.status = "processing";
+    project.errorMessage = undefined;
+    await project.save();
+
+    const job = await Job.create({
+      userId: authUser.userId,
+      projectId: project._id,
+      type: "ingest_and_generate",
+      status: "queued",
+      step: "transcribing",
+      progress: 8,
+      message: "Retry queued for background processing.",
+      startedAt: new Date(),
+    });
+
+    await enqueueProcessingJob({
+      jobDocId: job._id.toString(),
+      projectId: project._id.toString(),
+      userId: authUser.userId.toString(),
+    });
+
+    res.status(202).json({ project, job });
   })
 );
 

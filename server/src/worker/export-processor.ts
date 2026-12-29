@@ -5,7 +5,7 @@ import type { Job as BullJob } from "bullmq";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { env } from "../config/env.js";
-import { uploadFileToR2 } from "../config/r2.js";
+import { createPresignedReadUrl, uploadFileToR2 } from "../config/r2.js";
 import { Clip } from "../models/Clip.js";
 import { Job } from "../models/Job.js";
 import type { ExportClipJobData } from "./queue.js";
@@ -100,10 +100,15 @@ export async function processExportJob(
     );
 
     const serveUrl = await getOrCreateBundle();
+    const videoUrl = clip.videoKey
+      ? await createPresignedReadUrl(clip.videoKey, 3600).catch(() => null)
+      : null;
+
     const inputProps = {
       doc: clip.editDoc,
       title: clip.title,
       hookQuote: clip.editDoc.words.map((w) => w.text).join(" "),
+      videoUrl: videoUrl ?? undefined,
     };
 
     const composition = await selectComposition({

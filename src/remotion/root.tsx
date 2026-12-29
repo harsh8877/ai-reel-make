@@ -64,6 +64,7 @@ export const RemotionRoot: React.FC = () => {
           doc: DEFAULT_DOC,
           title: "ReelCraft Export",
           hookQuote: "One sharp hook first.",
+          videoUrl: undefined,
         } satisfies ReelCompositionProps
       }
       calculateMetadata={({ props }: { props: ReelCompositionProps }) => {

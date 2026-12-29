@@ -3,11 +3,8 @@
 import * as React from "react";
 import { Loader2, Send, Sparkles, Undo2, User } from "lucide-react";
 import { Button, toast } from "@/components/ui";
-import {
-  applyEditActionsToDoc,
-  requestChatEdit,
-  type EditAction,
-} from "@/lib/edit-actions";
+import { chatEditClip } from "@/lib/api";
+import { applyEditActionsToDoc, type EditAction } from "@/lib/edit-actions";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import { cn } from "@/lib/cn";
 
@@ -16,7 +13,6 @@ interface ChatMessage {
   role: "assistant" | "user";
   text: string;
   actions?: EditAction[];
-  source?: "server" | "local";
 }
 
 const MULTILINGUAL_PROMPTS = [
@@ -40,7 +36,7 @@ export function ChatPanel() {
     {
       id: "welcome",
       role: "assistant",
-      text: "Describe edits in English, Hindi (हिंदी), or Gujarati (ગુજરાતી). I return only validated JSON actions — never raw code — and every turn supports Undo.",
+      text: "Ask in English, Hindi (हिंदी), or Gujarati (ગુજરાતી). Edits run through the Express LLM endpoint as validated JSON actions with Undo.",
     },
   ]);
 
@@ -57,29 +53,23 @@ export function ChatPanel() {
     const prompt = rawText.trim();
     if (!prompt || !doc || isSending) return;
 
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: "user",
-      text: prompt,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text: prompt },
+    ]);
     setInput("");
     setIsSending(true);
 
     try {
-      const response = await requestChatEdit({
-        clipId: doc.clipId,
+      const response = await chatEditClip(doc.clipId, {
         message: prompt,
-        editDoc: doc,
         currentFrame,
-        totalFrames,
+        editDoc: doc,
       });
 
       let appliedActions: EditAction[] = [];
 
       if (response.actions.length > 0) {
-        // Apply all validated actions atomically inside ONE undoable history snapshot
         mutateDoc((draft) => {
           const result = applyEditActionsToDoc(draft, response.actions, totalFrames);
           appliedActions = result.appliedActions;
@@ -94,26 +84,27 @@ export function ChatPanel() {
           role: "assistant",
           text: response.summary,
           actions: appliedActions,
-          source: response.source,
         },
       ]);
 
       if (response.rejectedCount > 0) {
         toast.warning(
           `Skipped ${response.rejectedCount} invalid action${response.rejectedCount > 1 ? "s" : ""}`,
-          "Only schema-validated actions were applied."
+          "Only validated JSON actions were applied."
         );
       }
-    } catch {
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Unable to reach the editing API.";
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}`,
           role: "assistant",
-          text: "Could not apply that edit right now. Please try rephrasing.",
+          text: message,
         },
       ]);
-      toast.error("Chat edit failed", "Unable to reach the editing assistant.");
+      toast.error("Chat edit failed", message);
     } finally {
       setIsSending(false);
     }
@@ -121,7 +112,6 @@ export function ChatPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Message stream */}
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto pr-1">
         {messages.map((msg, idx) => {
           const isLatestAssistantWithActions =
@@ -133,10 +123,7 @@ export function ChatPanel() {
           return (
             <div
               key={msg.id}
-              className={cn(
-                "flex gap-2.5",
-                msg.role === "user" && "flex-row-reverse"
-              )}
+              className={cn("flex gap-2.5", msg.role === "user" && "flex-row-reverse")}
             >
               <span
                 className={cn(
@@ -163,7 +150,6 @@ export function ChatPanel() {
               >
                 <p>{msg.text}</p>
 
-                {/* Applied JSON action pills */}
                 {msg.actions && msg.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {msg.actions.map((act, i) => (
@@ -177,7 +163,6 @@ export function ChatPanel() {
                   </div>
                 )}
 
-                {/* Direct one-click Undo on the latest AI edit */}
                 {isLatestAssistantWithActions && pastCount > 0 && (
                   <button
                     type="button"
@@ -185,7 +170,7 @@ export function ChatPanel() {
                       undo();
                       toast({
                         title: "Edit undone",
-                        description: "Reverted the last chat assistant change.",
+                        description: "Reverted the last chat edit turn.",
                       });
                     }}
                     className="inline-flex items-center gap-1 rounded-[8px] border border-white/12 bg-rc-surface px-2 py-1 text-[10px] font-medium text-rc-muted transition-colors hover:border-white/25 hover:text-rc-text rc-focus-ring"
@@ -204,12 +189,11 @@ export function ChatPanel() {
             <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#FF7A45]/40 bg-[#FF7A45]/12 text-[#FF8866]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             </span>
-            <span>Planning validated edit actions…</span>
+            <span>Applying edits…</span>
           </div>
         )}
       </div>
 
-      {/* Multilingual prompt chips */}
       <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rc-border pt-3">
         {MULTILINGUAL_PROMPTS.map((q) => (
           <button
@@ -224,7 +208,6 @@ export function ChatPanel() {
         ))}
       </div>
 
-      {/* Input form */}
       <form
         onSubmit={(e) => {
           e.preventDefault();

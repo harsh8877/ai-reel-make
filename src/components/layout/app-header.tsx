@@ -4,9 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Menu, Upload, X } from "lucide-react";
+import { LogIn, LogOut, Menu, Upload, X } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
-import { Button } from "@/components/ui";
+import { Button, toast } from "@/components/ui";
+import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/cn";
 
 const SECTION_LINKS = [
@@ -29,6 +30,11 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   const pathname = usePathname();
   const prefersReducedMotion = useReducedMotion();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  const user = useAuthStore((s) => s.user);
+  const authConfigured = useAuthStore((s) => s.configured);
+  const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
+  const signOutUser = useAuthStore((s) => s.signOutUser);
 
   React.useEffect(() => {
     setMobileOpen(false);
@@ -80,6 +86,51 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-2">
+          {user ? (
+            <div className="hidden items-center gap-2 sm:flex">
+              {user.photoURL ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName ?? user.email ?? "User avatar"}
+                  className="h-8 w-8 rounded-full border border-white/15 object-cover"
+                />
+              ) : (
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-rc-raised text-xs font-semibold text-rc-text">
+                  {(user.displayName ?? user.email ?? "U").slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Sign out"
+                onClick={() =>
+                  void signOutUser().then(() =>
+                    toast({ title: "Signed out", description: "Your session has ended." })
+                  )
+                }
+                className="h-8 w-8"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!authConfigured}
+              leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() =>
+                void signInWithGoogle().catch((err) =>
+                  toast.error("Sign-in failed", err instanceof Error ? err.message : undefined)
+                )
+              }
+              className="hidden sm:inline-flex"
+            >
+              Sign in
+            </Button>
+          )}
+
           {onUploadClick ? (
             <Button
               size="sm"
@@ -158,7 +209,40 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                 );
               })}
 
-              <div className="pt-3 sm:hidden">
+              <div className="space-y-2 pt-3 sm:hidden">
+                {user ? (
+                  <Button
+                    fullWidth
+                    size="md"
+                    variant="secondary"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      void signOutUser().then(() =>
+                        toast({ title: "Signed out", description: "Your session has ended." })
+                      );
+                    }}
+                    leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+                  >
+                    Sign out ({user.displayName ?? user.email})
+                  </Button>
+                ) : (
+                  <Button
+                    fullWidth
+                    size="md"
+                    variant="secondary"
+                    disabled={!authConfigured}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      void signInWithGoogle().catch((err) =>
+                        toast.error("Sign-in failed", err instanceof Error ? err.message : undefined)
+                      );
+                    }}
+                    leftIcon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+                  >
+                    Sign in with Google
+                  </Button>
+                )}
+
                 {onUploadClick ? (
                   <Button
                     fullWidth

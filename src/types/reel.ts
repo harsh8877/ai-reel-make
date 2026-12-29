@@ -1,47 +1,80 @@
-export type ReelStatus = "ready" | "processing" | "exported" | "draft";
+import type { EditDoc } from "./edit-doc";
 
-export type CaptionStyle = "kinetic" | "bold-pop" | "minimal" | "subtitle";
+export type ProjectStatus =
+  | "awaiting_upload"
+  | "processing"
+  | "ready"
+  | "failed";
 
-export interface CaptionSegment {
-  id: string;
-  text: string;
-  startSec: number;
-  endSec: number;
-  highlightWords?: string[];
-}
+export type JobStatus =
+  | "pending"
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed";
 
-export interface ReelClip {
-  id: string;
+export type JobStep =
+  | "uploading"
+  | "transcribing"
+  | "finding_moments"
+  | "creating_reels"
+  | "bundling"
+  | "rendering"
+  | "export_upload"
+  | "done";
+
+export type ClipStatus = "draft" | "ready" | "exported";
+
+export interface ApiJob {
+  _id: string;
+  userId: string;
   projectId: string;
-  title: string;
-  hookQuote: string;
-  whyThisMoment: string;
-  thumbnailUrl?: string;
-  viralScore: number;
-  startSec: number;
-  endSec: number;
-  durationSec: number;
-  aspectRatio: "9:16";
-  status: ReelStatus;
-  captionStyle: CaptionStyle;
-  accentGradient: string;
-  tags: string[];
-  captions: CaptionSegment[];
-  volume: number;
-  zoom: number;
+  clipId?: string;
+  type: "ingest_and_generate" | "export_clip";
+  status: JobStatus;
+  step: JobStep;
+  progress: number;
+  message: string;
+  errorMessage?: string;
+  outputKey?: string;
+  expiresAt?: string;
+  deletedAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface SourceProject {
-  id: string;
+export interface ApiProject {
+  _id: string;
+  userId: string;
   title: string;
   fileName: string;
+  mimeType: string;
   fileSizeBytes: number;
+  durationSec?: number;
+  resolution?: string;
+  r2Key: string;
+  status: ProjectStatus;
+  errorMessage?: string;
+  reelsCount?: number;
+  latestJob?: ApiJob | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiClip {
+  _id: string;
+  userId: string;
+  projectId: string;
+  title: string;
+  startSec: number;
+  endSec: number;
   durationSec: number;
-  resolution: string;
-  uploadedAt: string;
-  status: "idle" | "uploading" | "analyzing" | "ready" | "error";
-  progress: number;
-  videoObjectUrl?: string;
-  thumbnailUrl?: string;
-  reelsCount: number;
+  whyThisMoment: string;
+  viralScore: number;
+  status: ClipStatus;
+  videoUrl: string | null;
+  thumbnailUrl: string | null;
+  editDoc: EditDoc;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -13,109 +13,172 @@ import {
   HardDrive,
   Loader2,
   Maximize2,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   UploadCloud,
   X,
 } from "lucide-react";
+import { AuthGate } from "@/components/auth/auth-gate";
 import { Button, Card, ProgressBar, Skeleton, toast } from "@/components/ui";
 import { ReelCard } from "@/components/reels/reel-card";
 import {
   ApiError,
   PROCESSING_STEPS,
   UPLOAD_CONSTRAINTS,
-  createUploadJob,
+  confirmProjectUpload,
+  createProject,
   extractVideoMetadata,
-  getSampleUploadMeta,
-  processVideoJob,
+  getJobStatus,
+  listClips,
+  retryProjectJob,
+  uploadFileToPresignedUrl,
   validateVideoFile,
-  type ProcessingStepId,
 } from "@/lib/api";
 import { formatDuration, formatFileSize } from "@/lib/format";
-import { useProjectStore } from "@/stores/project-store";
-import type { ReelClip } from "@/types/reel";
+import type { ApiClip, JobStep } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type UploadStage = "select" | "validating" | "selected" | "processing" | "done";
+type UploadStage = "select" | "validating" | "selected" | "processing" | "failed" | "done";
 
 interface SelectedVideo {
-  fileName: string;
-  fileSizeBytes: number;
+  file: File;
   durationSec: number;
   resolution: string;
   thumbnailUrl: string | null;
-  objectUrl?: string;
+  objectUrl: string;
+}
+
+function stepToIndex(step: JobStep): number {
+  if (step === "uploading") return 0;
+  if (step === "transcribing") return 1;
+  if (step === "finding_moments") return 2;
+  if (step === "creating_reels") return 3;
+  return 4;
 }
 
 export function UploadPageClient() {
+  return (
+    <AuthGate
+      title="Sign in to upload a video"
+      description="Sign in with Google to upload directly to Cloudflare R2 and generate 9:16 reels."
+    >
+      <UploadPageInner />
+    </AuthGate>
+  );
+}
+
+function UploadPageInner() {
   const prefersReducedMotion = useReducedMotion();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const abortRef = React.useRef<AbortController | null>(null);
-
-  const addProjectWithReels = useProjectStore((s) => s.addProjectWithReels);
+  const pollTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [stage, setStage] = React.useState<UploadStage>("select");
   const [isDragging, setIsDragging] = React.useState(false);
   const [error, setError] = React.useState<{ title: string; detail?: string } | null>(null);
   const [selected, setSelected] = React.useState<SelectedVideo | null>(null);
 
-  // Processing state
+  const [projectId, setProjectId] = React.useState<string | null>(null);
   const [progress, setProgress] = React.useState(0);
-  const [activeStepId, setActiveStepId] = React.useState<ProcessingStepId>("uploading");
   const [activeStepIndex, setActiveStepIndex] = React.useState(0);
-  const [statusMessage, setStatusMessage] = React.useState("Preparing upload…");
-  const [generatedReels, setGeneratedReels] = React.useState<ReelClip[]>([]);
-  const [completedProjectId, setCompletedProjectId] = React.useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = React.useState("Ready to upload");
+  const [failureMessage, setFailureMessage] = React.useState<string>("");
+  const [isRetrying, setIsRetrying] = React.useState(false);
+  const [generatedClips, setGeneratedClips] = React.useState<ApiClip[]>([]);
 
-  // Cleanup active object URLs & abort on unmount
+  const clearPollTimer = React.useCallback(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
   React.useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      clearPollTimer();
     };
-  }, []);
+  }, [clearPollTimer]);
 
-  const resetToSelect = React.useCallback(
-    (clearError = true) => {
-      abortRef.current?.abort();
-      abortRef.current = null;
-      if (selected?.objectUrl) {
-        URL.revokeObjectURL(selected.objectUrl);
-      }
-      setSelected(null);
-      setGeneratedReels([]);
-      setCompletedProjectId(null);
-      setProgress(0);
-      setActiveStepId("uploading");
-      setActiveStepIndex(0);
-      setStatusMessage("Preparing upload…");
-      setStage("select");
-      if (clearError) setError(null);
+  const resetToSelect = React.useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearPollTimer();
+    if (selected?.objectUrl) {
+      URL.revokeObjectURL(selected.objectUrl);
+    }
+    setSelected(null);
+    setProjectId(null);
+    setGeneratedClips([]);
+    setProgress(0);
+    setActiveStepIndex(0);
+    setStatusMessage("Ready to upload");
+    setFailureMessage("");
+    setError(null);
+    setStage("select");
+  }, [selected?.objectUrl, clearPollTimer]);
+
+  const pollJob = React.useCallback(
+    (jobId: string, activeProjectId: string) => {
+      clearPollTimer();
+
+      const tick = async () => {
+        try {
+          const { job } = await getJobStatus(jobId);
+          setProgress(job.progress);
+          setActiveStepIndex(stepToIndex(job.step));
+          setStatusMessage(job.message || "Processing video…");
+
+          if (job.status === "completed") {
+            const clips = await listClips(activeProjectId);
+            setGeneratedClips(clips);
+            setActiveStepIndex(PROCESSING_STEPS.length);
+            setProgress(100);
+            setStage("done");
+            toast.success(
+              `${clips.length} reel${clips.length === 1 ? "" : "s"} created`,
+              "Your 9:16 clips are ready to edit."
+            );
+            return;
+          }
+
+          if (job.status === "failed") {
+            setFailureMessage(job.errorMessage || job.message || "Background processing failed.");
+            setStage("failed");
+            return;
+          }
+
+          pollTimerRef.current = setTimeout(() => void tick(), 2000);
+        } catch (err) {
+          setFailureMessage(
+            err instanceof Error ? err.message : "Lost connection while polling job status."
+          );
+          setStage("failed");
+        }
+      };
+
+      void tick();
     },
-    [selected?.objectUrl]
+    [clearPollTimer]
   );
 
   const handleFileSelection = React.useCallback(async (file: File | undefined) => {
     if (!file) return;
     setError(null);
 
-    // 1. Validate format & 500 MB cap
-    const fileValidation = validateVideoFile(file);
-    if (!fileValidation.ok) {
-      setError({
-        title: fileValidation.error.message,
-        detail: fileValidation.error.detail,
-      });
+    const validation = validateVideoFile(file);
+    if (!validation.ok) {
+      setError({ title: validation.error.message, detail: validation.error.detail });
       setStage("select");
       return;
     }
 
-    // 2. Probe duration (10 min cap) + capture thumbnail
     setStage("validating");
     try {
       const meta = await extractVideoMetadata(file);
       setSelected({
-        fileName: file.name,
-        fileSizeBytes: file.size,
+        file,
         durationSec: meta.durationSec,
         resolution: meta.resolution,
         thumbnailUrl: meta.thumbnailUrl,
@@ -126,90 +189,108 @@ export function UploadPageClient() {
       const apiErr =
         err instanceof ApiError
           ? err
-          : new ApiError(
-              "UNREADABLE_VIDEO",
-              "Unable to inspect this video",
-              "Please choose another MP4, MOV, or WebM file."
-            );
+          : new ApiError("UNREADABLE_VIDEO", "Unable to inspect this video");
       setError({ title: apiErr.message, detail: apiErr.detail });
       setStage("select");
     }
   }, []);
 
-  const handleTrySample = React.useCallback(() => {
-    setError(null);
-    const sample = getSampleUploadMeta();
-    setSelected({
-      fileName: sample.fileName,
-      fileSizeBytes: sample.fileSizeBytes,
-      durationSec: sample.durationSec,
-      resolution: sample.resolution,
-      thumbnailUrl: sample.thumbnailUrl,
-    });
-    setStage("selected");
-  }, []);
-
-  const handleStartProcessing = React.useCallback(async () => {
+  const handleStartUpload = React.useCallback(async () => {
     if (!selected) return;
     setError(null);
+    setFailureMessage("");
     setStage("processing");
-    setProgress(4);
-    setActiveStepId("uploading");
     setActiveStepIndex(0);
-    setStatusMessage("Initializing upload job…");
+    setProgress(2);
+    setStatusMessage("Requesting Cloudflare R2 presigned URL…");
 
     const controller = new AbortController();
     abortRef.current = controller;
+    let createdProjectId: string | null = null;
+    let uploadConfirmed = false;
 
     try {
-      const { jobId, project } = await createUploadJob({
-        fileName: selected.fileName,
-        fileSizeBytes: selected.fileSizeBytes,
-        durationSec: selected.durationSec,
-        resolution: selected.resolution,
-        thumbnailUrl: selected.thumbnailUrl,
-        objectUrl: selected.objectUrl,
-      });
+      const mimeType =
+        selected.file.type ||
+        (selected.file.name.toLowerCase().endsWith(".mov")
+          ? "video/quicktime"
+          : selected.file.name.toLowerCase().endsWith(".webm")
+            ? "video/webm"
+            : "video/mp4");
 
-      const result = await processVideoJob({
-        jobId,
-        project,
+      // 1. Create Project on Express API & obtain presigned R2 PUT URL
+      const created = await createProject({
+        fileName: selected.file.name,
+        mimeType,
+        fileSizeBytes: selected.file.size,
+      });
+      createdProjectId = created.project._id;
+      setProjectId(createdProjectId);
+
+      // 2. Direct upload to Cloudflare R2 with real byte-level progress
+      setStatusMessage("Uploading video directly to Cloudflare R2…");
+      await uploadFileToPresignedUrl({
+        url: created.upload.url,
+        file: selected.file,
+        contentType: mimeType,
         signal: controller.signal,
-        onProgress: (event) => {
-          setProgress(event.progress);
-          setActiveStepId(event.stepId);
-          setActiveStepIndex(event.stepIndex);
-          setStatusMessage(event.message);
+        onProgress: (pct) => {
+          setProgress(Math.max(3, Math.round(pct * 0.25)));
+          setStatusMessage(`Uploading to Cloudflare R2… ${pct}%`);
         },
       });
 
-      addProjectWithReels(result.project, result.reels);
-      setGeneratedReels(result.reels);
-      setCompletedProjectId(result.project.id);
-      setActiveStepIndex(PROCESSING_STEPS.length);
-      setProgress(100);
-      setStage("done");
+      // 3. Confirm upload on server (HeadObject MIME/size + ffprobe duration + BullMQ enqueue)
+      setProgress(26);
+      setActiveStepIndex(1);
+      setStatusMessage("Verifying video metadata & queuing worker…");
+      const confirmed = await confirmProjectUpload(createdProjectId);
+      uploadConfirmed = true;
 
-      toast.success(
-        `${result.reels.length} reels created`,
-        `"${result.project.title}" is ready to edit.`
-      );
+      // 4. Poll real BullMQ job status
+      pollJob(confirmed.job._id, createdProjectId);
     } catch (err) {
       if (err instanceof ApiError && err.code === "CANCELLED") {
         setStage("selected");
         setProgress(0);
-        toast({ title: "Processing cancelled", description: "Your selected file is still ready." });
+        toast({ title: "Upload cancelled" });
         return;
       }
-      setError({
-        title: err instanceof Error ? err.message : "Processing failed",
-        detail: "Please retry generating reels from this video.",
-      });
-      setStage("selected");
+      const message =
+        err instanceof ApiError
+          ? err.detail || err.message
+          : err instanceof Error
+            ? err.message
+            : "Upload failed";
+      setFailureMessage(message);
+      setStage(uploadConfirmed && createdProjectId ? "failed" : "selected");
+      setError({ title: "Upload failed", detail: message });
     } finally {
       abortRef.current = null;
     }
-  }, [selected, addProjectWithReels]);
+  }, [selected, pollJob]);
+
+  const handleRetry = async () => {
+    if (!projectId) {
+      void handleStartUpload();
+      return;
+    }
+    setIsRetrying(true);
+    setFailureMessage("");
+    setError(null);
+    try {
+      const retried = await retryProjectJob(projectId);
+      setStage("processing");
+      setActiveStepIndex(1);
+      setProgress(retried.job.progress || 8);
+      setStatusMessage(retried.job.message || "Retry queued…");
+      pollJob(retried.job._id, projectId);
+    } catch (err) {
+      setFailureMessage(err instanceof Error ? err.message : "Could not retry processing.");
+    } finally {
+      setIsRetrying(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-10 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
@@ -218,21 +299,21 @@ export function UploadPageClient() {
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised px-3 py-1 text-xs font-medium text-rc-text">
             <Sparkles className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
-            <span>New Reel Project</span>
+            <span>Direct R2 Upload</span>
           </div>
           <h1 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-4xl">
             Upload a video
           </h1>
           <p className="max-w-xl text-sm leading-relaxed text-rc-muted sm:text-[15px]">
-            Drop your long-form clip to extract vertical 9:16 reels with word-synced captions.
+            Upload directly to Cloudflare R2. Our worker transcribes, selects 3–5 moments, and crops them to 9:16.
           </p>
         </div>
 
-        {(stage === "selected" || stage === "done") && (
+        {(stage === "selected" || stage === "done" || stage === "failed") && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => resetToSelect(true)}
+            onClick={resetToSelect}
             leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
           >
             Upload another
@@ -240,9 +321,9 @@ export function UploadPageClient() {
         )}
       </div>
 
-      {/* Inline error alert */}
+      {/* Inline validation error */}
       <AnimatePresence initial={false}>
-        {error && (
+        {error && stage !== "failed" && (
           <motion.div
             role="alert"
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
@@ -262,7 +343,7 @@ export function UploadPageClient() {
               type="button"
               onClick={() => setError(null)}
               aria-label="Dismiss error"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-rc-muted transition-colors hover:bg-white/10 hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-rc-muted hover:bg-white/10 hover:text-rc-text rc-focus-ring"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -270,16 +351,14 @@ export function UploadPageClient() {
         )}
       </AnimatePresence>
 
-      {/* Main dynamic view */}
       <AnimatePresence mode="wait">
-        {/* STAGE 1: DROPZONE / VALIDATING */}
+        {/* DROPZONE */}
         {(stage === "select" || stage === "validating") && (
           <motion.div
             key="stage-select"
             initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.22 }}
           >
             <Card
               padding="none"
@@ -291,9 +370,7 @@ export function UploadPageClient() {
               onDrop={(e) => {
                 e.preventDefault();
                 setIsDragging(false);
-                if (stage === "select") {
-                  void handleFileSelection(e.dataTransfer.files[0]);
-                }
+                if (stage === "select") void handleFileSelection(e.dataTransfer.files[0]);
               }}
               className={cn(
                 "relative overflow-hidden border-2 border-dashed p-8 text-center transition-all duration-200 sm:p-14",
@@ -313,7 +390,6 @@ export function UploadPageClient() {
                   e.target.value = "";
                 }}
               />
-
               <div className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-30" />
 
               <div className="relative z-10 mx-auto flex max-w-lg flex-col items-center">
@@ -338,12 +414,10 @@ export function UploadPageClient() {
                       : "Drag and drop your video here"}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-rc-muted">
-                  {stage === "validating"
-                    ? "Checking duration, resolution, and generating a preview thumbnail."
-                    : "Or pick a file from your device. Files stay local during preview."}
+                  MP4, MOV, or WebM up to 500 MB and 10 minutes. Validated on both client and server.
                 </p>
 
-                <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                <div className="mt-7">
                   <Button
                     size="lg"
                     variant="primary"
@@ -354,18 +428,8 @@ export function UploadPageClient() {
                   >
                     Choose video file
                   </Button>
-                  <Button
-                    size="lg"
-                    variant="secondary"
-                    disabled={stage === "validating"}
-                    leftIcon={<Sparkles className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />}
-                    onClick={handleTrySample}
-                  >
-                    Use sample video
-                  </Button>
                 </div>
 
-                {/* Constraints bar */}
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-full border border-rc-border bg-rc-bg/70 px-5 py-2 text-xs text-rc-muted">
                   <span className="inline-flex items-center gap-1.5">
                     <Film className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
@@ -385,24 +449,22 @@ export function UploadPageClient() {
           </motion.div>
         )}
 
-        {/* STAGE 2: FILE SELECTED PREVIEW */}
+        {/* SELECTED PREVIEW */}
         {stage === "selected" && selected && (
           <motion.div
             key="stage-selected"
             initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.22 }}
           >
-            <Card padding="lg" className="space-y-8">
+            <Card padding="lg">
               <div className="grid grid-cols-1 gap-8 md:grid-cols-[1.1fr_1fr] md:items-center">
-                {/* Thumbnail */}
                 <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-white/10 bg-rc-bg shadow-[var(--shadow-rc-md)]">
                   {selected.thumbnailUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={selected.thumbnailUrl}
-                      alt={`Thumbnail preview of ${selected.fileName}`}
+                      alt={`Thumbnail preview of ${selected.file.name}`}
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -410,20 +472,19 @@ export function UploadPageClient() {
                       <Film className="h-10 w-10" aria-hidden="true" />
                     </div>
                   )}
-                  <span className="absolute bottom-3 right-3 rounded-full border border-white/15 bg-[#0B0B0F]/80 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-white backdrop-blur-md">
+                  <span className="absolute bottom-3 right-3 rounded-full border border-white/15 bg-[#0B0B0F]/80 px-2.5 py-1 font-mono text-xs tabular-nums text-white backdrop-blur-md">
                     {formatDuration(selected.durationSec)}
                   </span>
                 </div>
 
-                {/* Metadata summary */}
                 <div className="space-y-6">
                   <div className="space-y-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-rc-success/30 bg-rc-success/10 px-2.5 py-1 text-[11px] font-medium text-rc-success">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Validated & ready
+                      Ready to upload
                     </span>
                     <h2 className="break-words font-heading text-xl font-semibold tracking-[-0.02em] text-rc-text sm:text-2xl">
-                      {selected.fileName}
+                      {selected.file.name}
                     </h2>
                   </div>
 
@@ -434,7 +495,7 @@ export function UploadPageClient() {
                         File size
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold tabular-nums text-rc-text">
-                        {formatFileSize(selected.fileSizeBytes)}
+                        {formatFileSize(selected.file.size)}
                       </dd>
                     </div>
                     <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-3">
@@ -461,16 +522,16 @@ export function UploadPageClient() {
                     <Button
                       size="lg"
                       variant="primary"
-                      onClick={() => void handleStartProcessing()}
+                      onClick={() => void handleStartUpload()}
                       rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                       className="w-full sm:w-auto"
                     >
-                      Generate 9:16 Reels
+                      Upload & Generate Reels
                     </Button>
                     <Button
                       size="lg"
                       variant="secondary"
-                      onClick={() => resetToSelect(true)}
+                      onClick={resetToSelect}
                       className="w-full sm:w-auto"
                     >
                       Choose another
@@ -482,55 +543,45 @@ export function UploadPageClient() {
           </motion.div>
         )}
 
-        {/* STAGE 3 & 4: PROCESSING (STEPS + PROGRESS + SKELETONS) / DONE */}
-        {(stage === "processing" || stage === "done") && selected && (
+        {/* PROCESSING / FAILED / DONE */}
+        {(stage === "processing" || stage === "failed" || stage === "done") && selected && (
           <motion.div
             key="stage-processing"
             initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.24 }}
             className="space-y-8"
           >
-            {/* Progress & 4-Step Pipeline Card */}
             <Card padding="lg" className="space-y-8">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-4 min-w-0">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
                   <div className="h-14 w-24 shrink-0 overflow-hidden rounded-[10px] border border-white/10 bg-rc-bg">
                     {selected.thumbnailUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={selected.thumbnailUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={selected.thumbnailUrl} alt="" className="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-rc-muted">
                         <Film className="h-5 w-5" aria-hidden="true" />
                       </div>
                     )}
                   </div>
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="min-w-0">
                     <p className="truncate font-heading text-lg font-semibold text-rc-text">
-                      {selected.fileName}
+                      {selected.file.name}
                     </p>
                     <p className="font-mono text-xs tabular-nums text-rc-muted">
-                      {formatFileSize(selected.fileSizeBytes)} · {formatDuration(selected.durationSec)} ·{" "}
-                      {selected.resolution}
+                      {formatFileSize(selected.file.size)} · {formatDuration(selected.durationSec)}
                     </p>
                   </div>
                 </div>
 
-                {stage === "processing" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => abortRef.current?.abort()}
-                  >
+                {stage === "processing" && abortRef.current && (
+                  <Button size="sm" variant="ghost" onClick={() => abortRef.current?.abort()}>
                     Cancel
                   </Button>
-                ) : (
-                  <Link href={completedProjectId ? `/projects/${completedProjectId}` : "/projects"}>
+                )}
+
+                {stage === "done" && projectId && (
+                  <Link href={`/projects/${projectId}`}>
                     <Button
                       size="sm"
                       variant="primary"
@@ -542,26 +593,47 @@ export function UploadPageClient() {
                 )}
               </div>
 
-              <ProgressBar
-                value={progress}
-                label={stage === "done" ? "All 4 reels are ready" : statusMessage}
-                showValue
-                size="lg"
-                variant={stage === "done" ? "success" : "accent"}
-              />
+              {stage === "failed" ? (
+                <div className="flex flex-col gap-4 rounded-[14px] border border-rc-danger/35 bg-rc-danger/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rc-danger" aria-hidden="true" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-rc-text">Processing failed</p>
+                      <p className="text-xs leading-relaxed text-rc-muted">{failureMessage}</p>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    isLoading={isRetrying}
+                    loadingText="Retrying…"
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => void handleRetry()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <ProgressBar
+                  value={progress}
+                  label={statusMessage}
+                  showValue
+                  size="lg"
+                  variant={stage === "done" ? "success" : "accent"}
+                />
+              )}
 
-              {/* 4 Steps: Uploading, Transcribing, Finding best moments, Creating reels */}
               <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {PROCESSING_STEPS.map((step, idx) => {
                   const isCompleted = stage === "done" || idx < activeStepIndex;
-                  const isActive = stage === "processing" && idx === activeStepIndex && step.id === activeStepId;
+                  const isActive = stage === "processing" && idx === activeStepIndex;
 
                   return (
                     <li
                       key={step.id}
                       aria-current={isActive ? "step" : undefined}
                       className={cn(
-                        "rounded-[14px] border p-4 transition-all duration-200",
+                        "rounded-[14px] border p-4 transition-all",
                         isCompleted && "border-rc-success/30 bg-rc-success/[0.06]",
                         isActive && "border-[#FF7A45]/55 bg-[#FF7A45]/[0.08] shadow-[var(--shadow-rc-glow)]",
                         !isCompleted && !isActive && "border-rc-border bg-rc-bg/50 opacity-65"
@@ -597,43 +669,30 @@ export function UploadPageClient() {
               </ol>
             </Card>
 
-            {/* Skeletons while processing → Generated Reel Cards when done */}
-            <section className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-heading text-xl font-semibold tracking-[-0.02em] text-rc-text">
+            {stage !== "failed" && (
+              <section className="space-y-4">
+                <h2 className="font-heading text-xl font-semibold text-rc-text">
                   {stage === "done" ? "Generated 9:16 Reels" : "Preparing reel previews…"}
                 </h2>
-                <span className="font-mono text-xs text-rc-muted">
-                  {stage === "done" ? `${generatedReels.length} clips ready` : "9:16 format"}
-                </span>
-              </div>
-
-              {stage === "processing" ? (
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                  {[0, 1, 2, 3].map((item) => (
-                    <div
-                      key={item}
-                      className="space-y-3 rounded-[20px] border border-rc-border bg-rc-surface p-3"
-                    >
-                      <Skeleton variant="reel" />
-                      <div className="space-y-2 px-1 pb-1">
+                {stage === "processing" ? (
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="space-y-3 rounded-[20px] border border-rc-border bg-rc-surface p-3">
+                        <Skeleton variant="reel" />
                         <Skeleton variant="text" className="w-4/5" />
-                        <div className="flex items-center justify-between gap-2">
-                          <Skeleton variant="text" className="h-3 w-16 rounded-full" />
-                          <Skeleton variant="text" className="h-3 w-20" />
-                        </div>
+                        <Skeleton variant="text" className="h-3 w-1/2" />
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                  {generatedReels.map((reel) => (
-                    <ReelCard key={reel.id} reel={reel} />
-                  ))}
-                </div>
-              )}
-            </section>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                    {generatedClips.map((clip) => (
+                      <ReelCard key={clip._id} clip={clip} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

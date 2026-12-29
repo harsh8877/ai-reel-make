@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
 import type { EditDoc } from "@/types/edit-doc";
 import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subtitles";
 import { getEffectDefinition } from "./effects/registry";
@@ -10,6 +10,7 @@ export interface ReelCompositionProps {
   doc: EditDoc;
   title: string;
   hookQuote: string;
+  videoUrl?: string;
 }
 
 /**
@@ -18,6 +19,7 @@ export interface ReelCompositionProps {
 export const ReelComposition: React.FC<ReelCompositionProps> = ({
   doc,
   title,
+  videoUrl,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -99,63 +101,29 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           transformOrigin: "center center",
         }}
       >
-        <AbsoluteFill
-          style={{
-            background: `radial-gradient(circle at ${orbX}% ${orbY}%, rgba(255,122,69,0.42) 0%, transparent 48%), radial-gradient(circle at ${100 - orbX}% 72%, rgba(255,61,119,0.34) 0%, transparent 50%), linear-gradient(180deg, #1A1A28 0%, #101018 55%, #0B0B0F 100%)`,
-          }}
-        />
-
-        <AbsoluteFill
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(255,255,255,0.04) 2px, transparent 2px), linear-gradient(to bottom, rgba(255,255,255,0.04) 2px, transparent 2px)",
-            backgroundSize: "96px 96px",
-            opacity: 0.65,
-          }}
-        />
-
-        {/* Subject lock reticle & speaker silhouette */}
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            top: "42%",
-            transform: "translate(-50%, -50%)",
-            width: 580,
-            height: 760,
-            borderRadius: 48,
-            border: "3px dashed rgba(255, 122, 69, 0.35)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            overflow: "hidden",
-            background: "rgba(255,255,255,0.02)",
-          }}
-        >
-          <div
-            style={{
-              width: 220,
-              height: 220,
-              borderRadius: "9999px",
-              marginBottom: 28,
-              background:
-                "linear-gradient(180deg, rgba(244,244,246,0.28) 0%, rgba(244,244,246,0.08) 100%)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
-            }}
+        {videoUrl ? (
+          <OffthreadVideo
+            src={videoUrl}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
-          <div
-            style={{
-              width: 440,
-              height: 270,
-              borderTopLeftRadius: 180,
-              borderTopRightRadius: 180,
-              marginBottom: -40,
-              background:
-                "linear-gradient(180deg, rgba(244,244,246,0.22) 0%, rgba(20,20,27,0.92) 100%)",
-            }}
-          />
-        </div>
+        ) : (
+          <>
+            <AbsoluteFill
+              style={{
+                background: `radial-gradient(circle at ${orbX}% ${orbY}%, rgba(255,122,69,0.42) 0%, transparent 48%), radial-gradient(circle at ${100 - orbX}% 72%, rgba(255,61,119,0.34) 0%, transparent 50%), linear-gradient(180deg, #1A1A28 0%, #101018 55%, #0B0B0F 100%)`,
+              }}
+            />
+
+            <AbsoluteFill
+              style={{
+                backgroundImage:
+                  "linear-gradient(to right, rgba(255,255,255,0.04) 2px, transparent 2px), linear-gradient(to bottom, rgba(255,255,255,0.04) 2px, transparent 2px)",
+                backgroundSize: "96px 96px",
+                opacity: 0.65,
+              }}
+            />
+          </>
+        )}
       </AbsoluteFill>
 
       {/* Top HUD */}

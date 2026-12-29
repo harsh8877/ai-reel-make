@@ -4,18 +4,23 @@ import * as React from "react";
 import Link from "next/link";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
+  AlertCircle,
   ArrowLeft,
   Captions,
+  Check,
   Code2,
   Copy,
   Download,
+  Loader2,
   MessageSquare,
   Palette,
   Redo2,
+  RefreshCw,
   Sparkles,
   Undo2,
 } from "lucide-react";
-import { Button, Modal, ProgressBar, Tabs, Tooltip, toast } from "@/components/ui";
+import { AuthGate } from "@/components/auth/auth-gate";
+import { Button, Card, Modal, ProgressBar, Tabs, Tooltip, toast } from "@/components/ui";
 import { ReelComposition } from "./remotion/reel-composition";
 import { SubtitlesPanel } from "./panels/subtitles-panel";
 import { EffectsPanel } from "./panels/effects-panel";
@@ -23,23 +28,27 @@ import { ColourPanel } from "./panels/colour-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
-import { useProjectStore } from "@/stores/project-store";
-import {
-  createInitialEditDoc,
-  EDITOR_FPS,
-  useEditDocStore,
-} from "@/stores/edit-doc-store";
+import { exportClip, getClip, getJobStatus, getProject, updateClip } from "@/lib/api";
+import { EDITOR_FPS, useEditDocStore } from "@/stores/edit-doc-store";
+import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
 type LeftTabId = "subtitles" | "effects" | "colour";
 type MobileSheetId = LeftTabId | "chat" | null;
+type SaveState = "idle" | "saving" | "saved" | "error";
 
 export function EditorWorkspace({ clipId }: { clipId: string }) {
-  const reel = useProjectStore((s) => s.reels.find((r) => r.id === clipId));
-  const project = useProjectStore((s) =>
-    reel ? s.projects.find((p) => p.id === reel.projectId) : s.projects[0]
+  return (
+    <AuthGate
+      title="Sign in to open the editor"
+      description="Continue with Google to load your clip, autosave edits, chat with the assistant, and export 1080×1920 MP4."
+    >
+      <EditorWorkspaceInner clipId={clipId} />
+    </AuthGate>
   );
+}
 
+function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   const doc = useEditDocStore((s) => s.doc);
   const totalFrames = useEditDocStore((s) => s.totalFrames);
   const pastCount = useEditDocStore((s) => s.past.length);
@@ -52,40 +61,97 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
   const redo = useEditDocStore((s) => s.redo);
 
   const playerRef = React.useRef<PlayerRef>(null);
+  const exportPollRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autosaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSavedJsonRef = React.useRef<string>("");
+
+  const [loadStatus, setLoadStatus] = React.useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = React.useState("");
+  const [clip, setClip] = React.useState<ApiClip | null>(null);
+  const [project, setProject] = React.useState<ApiProject | null>(null);
+  const [saveState, setSaveState] = React.useState<SaveState>("idle");
 
   const [leftTab, setLeftTab] = React.useState<LeftTabId>("subtitles");
   const [mobileSheet, setMobileSheet] = React.useState<MobileSheetId>(null);
+  const [jsonOpen, setJsonOpen] = React.useState(false);
+
+  // Real export state
   const [exportOpen, setExportOpen] = React.useState(false);
   const [exportProgress, setExportProgress] = React.useState(0);
-  const [exportStatusMessage, setExportStatusMessage] = React.useState("Ready to render");
+  const [exportStatusMessage, setExportStatusMessage] = React.useState("Ready to export");
+  const [exportError, setExportError] = React.useState<string | null>(null);
   const [queuePosition, setQueuePosition] = React.useState<number | null>(null);
   const [downloadUrl, setDownloadUrl] = React.useState<string | null>(null);
   const [exportExpiresAt, setExportExpiresAt] = React.useState<string | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);
-  const [jsonOpen, setJsonOpen] = React.useState(false);
 
-  const clipTitle = reel?.title ?? `Clip ${clipId}`;
-  const projectName = project?.title ?? "ReelCraft Project";
-  const hookQuote =
-    reel?.hookQuote ?? "Most creators lose viewers before the first breath.";
+  const clearExportPoll = React.useCallback(() => {
+    if (exportPollRef.current) {
+      clearTimeout(exportPollRef.current);
+      exportPollRef.current = null;
+    }
+  }, []);
 
-  // Initialize EditDoc JSON for this clipId
   React.useEffect(() => {
-    const initialDoc = createInitialEditDoc({
-      clipId,
-      durationSec: reel?.durationSec ?? 18,
-      hookQuote,
-      subtitlePreset:
-        reel?.captionStyle === "bold-pop"
-          ? "bold-pop"
-          : reel?.captionStyle === "minimal"
-            ? "minimal-serif"
-            : "gradient",
-    });
-    initDoc(initialDoc);
-  }, [clipId, reel?.durationSec, reel?.captionStyle, hookQuote, initDoc]);
+    return () => {
+      clearExportPoll();
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [clearExportPoll]);
 
-  // Bi-directional @remotion/player event sync
+  const loadClipData = React.useCallback(async () => {
+    setLoadStatus("loading");
+    setLoadError("");
+    try {
+      const fetchedClip = await getClip(clipId);
+      setClip(fetchedClip);
+      initDoc(fetchedClip.editDoc);
+      lastSavedJsonRef.current = JSON.stringify(fetchedClip.editDoc);
+      setSaveState("saved");
+
+      const projRes = await getProject(fetchedClip.projectId).catch(() => null);
+      if (projRes) setProject(projRes.project);
+
+      setLoadStatus("ready");
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Failed to load clip.");
+      setLoadStatus("error");
+    }
+  }, [clipId, initDoc]);
+
+  React.useEffect(() => {
+    void loadClipData();
+  }, [loadClipData]);
+
+  // Debounced autosave of EditDoc JSON to Express API (`PATCH /api/clips/:clipId`)
+  React.useEffect(() => {
+    if (loadStatus !== "ready" || !doc || !clip) return;
+    const serialized = JSON.stringify(doc);
+    if (serialized === lastSavedJsonRef.current) return;
+
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    setSaveState("saving");
+
+    autosaveTimerRef.current = setTimeout(() => {
+      void updateClip(clip._id, { editDoc: doc })
+        .then(() => {
+          lastSavedJsonRef.current = serialized;
+          setSaveState("saved");
+        })
+        .catch(() => {
+          setSaveState("error");
+        });
+    }, 800);
+
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [doc, clip, loadStatus]);
+
+  // Bi-directional @remotion/player sync
   React.useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
@@ -105,7 +171,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
       player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", onPause);
     };
-  }, [doc !== null, setCurrentFrame, setIsPlaying]);
+  }, [loadStatus, setCurrentFrame, setIsPlaying]);
 
   const handleSeek = React.useCallback(
     (frame: number) => {
@@ -118,14 +184,11 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
   const handleTogglePlay = React.useCallback(() => {
     const player = playerRef.current;
     if (!player) return;
-    if (player.isPlaying()) {
-      player.pause();
-    } else {
-      player.play();
-    }
+    if (player.isPlaying()) player.pause();
+    else player.play();
   }, []);
 
-  // Keyboard shortcuts: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl+Y redo, Space play/pause
+  // Keyboard shortcuts
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -136,87 +199,132 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
-        }
+        if (e.shiftKey) redo();
+        else undo();
         return;
       }
-
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
         return;
       }
-
       if (e.code === "Space" && !isTyping && !exportOpen && !jsonOpen) {
         e.preventDefault();
         handleTogglePlay();
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undo, redo, handleTogglePlay, exportOpen, jsonOpen]);
 
-  const startExport = () => {
+  const pollExportJob = React.useCallback(
+    (jobId: string) => {
+      clearExportPoll();
+
+      const tick = async () => {
+        try {
+          const status = await getJobStatus(jobId);
+          setQueuePosition(status.queuePosition);
+          setExportProgress(status.job.progress);
+          setExportStatusMessage(status.job.message || "Rendering 1080×1920 MP4…");
+
+          if (status.job.status === "completed") {
+            setIsExporting(false);
+            setDownloadUrl(status.downloadUrl);
+            setExportExpiresAt(status.expiresAt);
+            toast.success("Export ready", "Signed MP4 download link generated.");
+            return;
+          }
+
+          if (status.job.status === "failed") {
+            setIsExporting(false);
+            setExportError(status.job.errorMessage || status.job.message || "Export failed.");
+            return;
+          }
+
+          exportPollRef.current = setTimeout(() => void tick(), 1500);
+        } catch (err) {
+          setIsExporting(false);
+          setExportError(err instanceof Error ? err.message : "Lost connection polling export.");
+        }
+      };
+
+      void tick();
+    },
+    [clearExportPoll]
+  );
+
+  const startRealExport = async () => {
+    if (!clip || !doc) return;
     setIsExporting(true);
+    setExportError(null);
     setDownloadUrl(null);
     setExportExpiresAt(null);
-    setQueuePosition(2);
-    setExportProgress(5);
-    setExportStatusMessage("Queued for 1080×1920 Remotion worker…");
-    const tid = toast.loading("Queued 1080×1920 export…", clipTitle);
+    setExportProgress(2);
+    setExportStatusMessage("Enqueueing 1080×1920 Remotion export…");
 
-    const schedule: Array<{
-      delay: number;
-      progress: number;
-      queuePos: number | null;
-      message: string;
-    }> = [
-      { delay: 550, progress: 12, queuePos: 1, message: "Next in queue — bundling Remotion composition…" },
-      { delay: 1150, progress: 38, queuePos: null, message: "Rendering 1080×1920 frames via @remotion/renderer…" },
-      { delay: 1800, progress: 74, queuePos: null, message: "Encoding H.264 MP4 (30 fps)…" },
-      { delay: 2350, progress: 92, queuePos: null, message: "Uploading to Cloudflare R2…" },
-      { delay: 2850, progress: 100, queuePos: null, message: "Export ready — signed download link generated." },
-    ];
-
-    schedule.forEach((step) => {
-      setTimeout(() => {
-        setQueuePosition(step.queuePos);
-        setExportProgress(step.progress);
-        setExportStatusMessage(step.message);
-
-        if (step.progress === 100) {
-          setIsExporting(false);
-          const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-          setExportExpiresAt(expires);
-          // Create a local JSON export preview link when running without a live R2 server
-          if (doc) {
-            const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
-            setDownloadUrl(URL.createObjectURL(blob));
-          }
-          toast.update(tid, {
-            title: "Export ready",
-            description: "Rendered at 1080×1920. File & signed link auto-delete after 7 days.",
-            variant: "success",
-            durationMs: 4500,
-          });
-        }
-      }, step.delay);
-    });
+    try {
+      const res = await exportClip(clip._id, doc);
+      lastSavedJsonRef.current = JSON.stringify(doc);
+      setSaveState("saved");
+      setQueuePosition(res.queuePosition);
+      pollExportJob(res.job._id);
+    } catch (err) {
+      setIsExporting(false);
+      setExportError(err instanceof Error ? err.message : "Failed to start export.");
+    }
   };
 
   const copyEditJson = async () => {
     if (!doc) return;
     try {
       await navigator.clipboard.writeText(JSON.stringify(doc, null, 2));
-      toast.success("EditDoc JSON copied", "Frame-based edit state copied to clipboard.");
+      toast.success("EditDoc JSON copied");
     } catch {
-      toast.error("Copy failed", "Unable to access clipboard.");
+      toast.error("Copy failed");
     }
   };
+
+  if (loadStatus === "loading") {
+    return (
+      <div className="flex h-[100dvh] items-center justify-center bg-rc-bg">
+        <div className="flex items-center gap-3 rounded-full border border-rc-border bg-rc-surface px-5 py-2.5 text-sm text-rc-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />
+          <span>Loading clip & signed video URL…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadStatus === "error" || !clip || !doc) {
+    return (
+      <div className="flex h-[100dvh] items-center justify-center bg-rc-bg p-6">
+        <Card padding="lg" className="max-w-md space-y-4 text-center">
+          <AlertCircle className="mx-auto h-9 w-9 text-rc-danger" aria-hidden="true" />
+          <h1 className="font-heading text-xl font-semibold text-rc-text">
+            Could not load editor
+          </h1>
+          <p className="text-sm text-rc-muted">{loadError || "Clip not found."}</p>
+          <div className="flex justify-center gap-3 pt-2">
+            <Button
+              variant="primary"
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => void loadClipData()}
+            >
+              Retry
+            </Button>
+            <Link href="/projects">
+              <Button variant="secondary">Back to Projects</Button>
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const clipTitle = clip.title;
+  const projectName = project?.title ?? "ReelCraft Project";
+  const hookQuote = doc.words.map((w) => w.text).join(" ");
 
   const renderLeftPanelContent = (tab: LeftTabId) => {
     if (tab === "subtitles") return <SubtitlesPanel />;
@@ -231,7 +339,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         ? "Effects"
         : mobileSheet === "colour"
           ? "Colour"
-          : "AI Edit Chat";
+          : "Edit Assistant";
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -239,7 +347,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rc-border bg-[#0E0E14]/95 px-3 backdrop-blur-xl sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Link
-            href={project ? `/projects/${project.id}` : "/projects"}
+            href={`/projects/${clip.projectId}`}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-rc-border bg-rc-surface px-2.5 text-xs font-medium text-rc-muted transition-colors hover:bg-rc-raised hover:text-rc-text rc-focus-ring"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -250,8 +358,30 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             <h1 className="truncate font-heading text-sm font-semibold tracking-[-0.015em] text-rc-text sm:text-[15px]">
               {projectName}
             </h1>
-            <p className="hidden truncate text-[11px] text-rc-muted sm:block">
-              {clipTitle} · 30 fps · EditDoc JSON
+            <p className="hidden items-center gap-2 truncate text-[11px] text-rc-muted sm:flex">
+              <span className="truncate">{clipTitle}</span>
+              <span>·</span>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  saveState === "saved" && "text-rc-success",
+                  saveState === "error" && "text-rc-danger"
+                )}
+              >
+                {saveState === "saving" && (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    Saving…
+                  </>
+                )}
+                {saveState === "saved" && (
+                  <>
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    Saved
+                  </>
+                )}
+                {saveState === "error" && "Autosave failed"}
+              </span>
             </p>
           </div>
         </div>
@@ -300,7 +430,9 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             variant="primary"
             leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => {
+              clearExportPoll();
               setExportProgress(0);
+              setExportError(null);
               setQueuePosition(null);
               setDownloadUrl(null);
               setExportExpiresAt(null);
@@ -316,7 +448,6 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
 
       {/* MIDDLE WORKSPACE */}
       <div className="grid min-h-0 flex-1 grid-cols-1 min-[900px]:grid-cols-[310px_minmax(0,1fr)_320px] xl:grid-cols-[336px_minmax(0,1fr)_348px]">
-        {/* LEFT PANEL (>= 900px) */}
         <aside className="hidden min-h-0 flex-col border-r border-rc-border bg-rc-surface/70 min-[900px]:flex">
           <div className="border-b border-rc-border p-3">
             <Tabs
@@ -336,32 +467,32 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
           </div>
         </aside>
 
-        {/* CENTER 9:16 REMOTION PLAYER */}
         <main className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-[#08080C] p-3 sm:p-5">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-25" />
-
-          {doc && (
-            <div className="relative z-10 flex h-full max-h-full w-full items-center justify-center">
-              <div className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-[20px] border border-white/15 bg-[#0B0B0F] shadow-[var(--shadow-rc-lg)]">
-                <Player
-                  ref={playerRef}
-                  component={ReelComposition}
-                  inputProps={{ doc, title: clipTitle, hookQuote }}
-                  durationInFrames={totalFrames}
-                  fps={EDITOR_FPS}
-                  compositionWidth={1080}
-                  compositionHeight={1920}
-                  style={{ width: "100%", height: "100%" }}
-                  controls={false}
-                  loop
-                  acknowledgeRemotionLicense
-                />
-              </div>
+          <div className="relative z-10 flex h-full max-h-full w-full items-center justify-center">
+            <div className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-[20px] border border-white/15 bg-[#0B0B0F] shadow-[var(--shadow-rc-lg)]">
+              <Player
+                ref={playerRef}
+                component={ReelComposition}
+                inputProps={{
+                  doc,
+                  title: clipTitle,
+                  hookQuote,
+                  videoUrl: clip.videoUrl ?? undefined,
+                }}
+                durationInFrames={totalFrames}
+                fps={EDITOR_FPS}
+                compositionWidth={1080}
+                compositionHeight={1920}
+                style={{ width: "100%", height: "100%" }}
+                controls={false}
+                loop
+                acknowledgeRemotionLicense
+              />
             </div>
-          )}
+          </div>
         </main>
 
-        {/* RIGHT CHAT PANEL (>= 900px) */}
         <aside className="hidden min-h-0 flex-col border-l border-rc-border bg-rc-surface/70 min-[900px]:flex">
           <div className="flex items-center justify-between border-b border-rc-border px-4 py-3.5">
             <div className="flex items-center gap-2">
@@ -378,7 +509,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         </aside>
       </div>
 
-      {/* MOBILE PANEL BAR (< 900px) — opens Bottom Sheets */}
+      {/* MOBILE BOTTOM BAR (< 900px) */}
       <div className="flex shrink-0 items-center justify-around gap-1 border-t border-rc-border bg-rc-surface px-2 py-1.5 min-[900px]:hidden">
         {(
           [
@@ -394,9 +525,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             onClick={() => setMobileSheet(id)}
             className={cn(
               "flex flex-1 flex-col items-center gap-0.5 rounded-[10px] py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
-              mobileSheet === id
-                ? "bg-rc-raised text-[#FF8866]"
-                : "text-rc-muted hover:text-rc-text"
+              mobileSheet === id ? "bg-rc-raised text-[#FF8866]" : "text-rc-muted hover:text-rc-text"
             )}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
@@ -405,10 +534,8 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         ))}
       </div>
 
-      {/* BOTTOM TIMELINE */}
       <EditorTimeline onSeek={handleSeek} onTogglePlay={handleTogglePlay} />
 
-      {/* MOBILE BOTTOM SHEET */}
       <EditorBottomSheet
         open={mobileSheet !== null}
         onClose={() => setMobileSheet(null)}
@@ -424,35 +551,33 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         )}
       </EditorBottomSheet>
 
-      {/* EXPORT MODAL */}
+      {/* REAL EXPORT MODAL */}
       <Modal
         open={exportOpen}
-        onClose={() => !isExporting && setExportOpen(false)}
+        onClose={() => {
+          if (!isExporting) {
+            clearExportPoll();
+            setExportOpen(false);
+          }
+        }}
         title="Export 1080×1920 Reel"
-        description="Renders the shared Remotion composition on the worker with your saved EditDoc, uploads to R2, and generates a signed link."
+        description="Renders on the BullMQ worker using @remotion/renderer, uploads to Cloudflare R2, and issues a signed download link."
         footer={
           <>
-            <Button variant="ghost" disabled={isExporting} onClick={() => setExportOpen(false)}>
+            <Button
+              variant="ghost"
+              disabled={isExporting}
+              onClick={() => {
+                clearExportPoll();
+                setExportOpen(false);
+              }}
+            >
               Close
             </Button>
-            <Button
-              variant="secondary"
-              leftIcon={<Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => void copyEditJson()}
-            >
-              Copy JSON
-            </Button>
             {downloadUrl && !isExporting ? (
-              <a
-                href={downloadUrl}
-                download={`${clipId}-export.json`}
-                className="inline-flex rounded-[12px] rc-focus-ring"
-              >
-                <Button
-                  variant="primary"
-                  leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
-                >
-                  Download Link Ready
+              <a href={downloadUrl} target="_blank" rel="noreferrer" className="inline-flex">
+                <Button variant="primary" leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}>
+                  Download MP4
                 </Button>
               </a>
             ) : (
@@ -461,9 +586,9 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
                 isLoading={isExporting}
                 loadingText="Exporting…"
                 leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
-                onClick={startExport}
+                onClick={() => void startRealExport()}
               >
-                Start Export
+                {exportError ? "Retry Export" : "Start Export"}
               </Button>
             )}
           </>
@@ -472,9 +597,16 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         <div className="space-y-4">
           <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-4 font-mono text-xs text-rc-muted space-y-1">
             <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
-            <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc?.trim.from ?? 0}–{doc?.trim.to ?? 0}</p>
-            <p>{doc?.words.length ?? 0} word cues · {doc?.effects.length ?? 0} effects · Look: {doc?.colour.preset ?? "natural"}</p>
+            <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc.trim.from}–{doc.trim.to}</p>
+            <p>{doc.words.length} word cues · {doc.effects.length} effects · Look: {doc.colour.preset}</p>
           </div>
+
+          {exportError && (
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-rc-danger/35 bg-rc-danger/10 p-3 text-xs text-rc-danger">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{exportError}</span>
+            </div>
+          )}
 
           {queuePosition !== null && (
             <div className="flex items-center justify-between rounded-[12px] border border-[#FF7A45]/35 bg-[#FF7A45]/[0.08] px-4 py-2.5 text-xs">
@@ -485,7 +617,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
             </div>
           )}
 
-          {exportProgress > 0 && (
+          {exportProgress > 0 && !exportError && (
             <ProgressBar
               label={exportStatusMessage}
               value={exportProgress}
@@ -497,23 +629,21 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
           <p className="rounded-[10px] border border-rc-border bg-rc-surface/60 px-3 py-2 text-[11px] leading-relaxed text-rc-muted">
             {exportExpiresAt
               ? `Signed download link active. Exported file automatically deletes on ${new Date(exportExpiresAt).toLocaleDateString()} (7-day R2 retention).`
-              : "Rendered files upload to Cloudflare R2 and are automatically deleted after 7 days."}
+              : "Rendered files upload to Cloudflare R2 and automatically delete after 7 days."}
           </p>
         </div>
       </Modal>
 
-      {/* EDITDOC JSON INSPECTOR MODAL */}
+      {/* EDITDOC JSON INSPECTOR */}
       <Modal
         open={jsonOpen}
         onClose={() => setJsonOpen(false)}
         title="Live EditDoc JSON"
-        description="Canonical frame-based document stored in Zustand with full undo/redo history."
+        description="Autosaved via PATCH /api/clips/:clipId with undo/redo history."
         size="lg"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setJsonOpen(false)}>
-              Close
-            </Button>
+            <Button variant="ghost" onClick={() => setJsonOpen(false)}>Close</Button>
             <Button
               variant="primary"
               leftIcon={<Copy className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -525,7 +655,7 @@ export function EditorWorkspace({ clipId }: { clipId: string }) {
         }
       >
         <pre className="max-h-[55vh] overflow-auto rounded-[12px] border border-rc-border bg-[#08080C] p-4 font-mono text-[11px] leading-relaxed text-rc-text">
-          {doc ? JSON.stringify(doc, null, 2) : "{}"}
+          {JSON.stringify(doc, null, 2)}
         </pre>
       </Modal>
     </div>

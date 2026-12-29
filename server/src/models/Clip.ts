@@ -54,6 +54,10 @@ const clipSchema = new Schema(
       type: String,
       trim: true,
     },
+    videoKey: {
+      type: String,
+      trim: true,
+    },
     status: {
       type: String,
       enum: CLIP_STATUSES,

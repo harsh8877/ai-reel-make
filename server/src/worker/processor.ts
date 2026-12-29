@@ -228,6 +228,7 @@ export async function processReelJob(
         durationSec: Number((moment.end - moment.start).toFixed(2)),
         whyThisMoment: moment.reason,
         viralScore: Math.max(78, 96 - i * 4),
+        videoKey: r2ClipKey,
         thumbnailKey: thumbUploaded ? r2ThumbKey : undefined,
         status: "ready" as const,
         editDoc,

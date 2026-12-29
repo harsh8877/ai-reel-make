@@ -21,7 +21,21 @@ import {
 import { Clip } from "../models/Clip.js";
 import { Job } from "../models/Job.js";
 import { Project } from "../models/Project.js";
+import { createPresignedReadUrl, deleteR2Object } from "../config/r2.js";
 import { enqueueExportJob } from "../worker/queue.js";
+
+/**
+ * Attaches short-lived signed R2 GET URLs for `videoUrl` and `thumbnailUrl`.
+ */
+async function attachSignedClipUrls<
+  T extends { videoKey?: string | null; thumbnailKey?: string | null }
+>(clip: T): Promise<T & { videoUrl: string | null; thumbnailUrl: string | null }> {
+  const [videoUrl, thumbnailUrl] = await Promise.all([
+    clip.videoKey ? createPresignedReadUrl(clip.videoKey, 3600).catch(() => null) : Promise.resolve(null),
+    clip.thumbnailKey ? createPresignedReadUrl(clip.thumbnailKey, 3600).catch(() => null) : Promise.resolve(null),
+  ]);
+  return { ...clip, videoUrl, thumbnailUrl };
+}
 
 export const clipRouter = Router();
 
@@ -54,7 +68,8 @@ clipRouter.get(
     };
 
     const clips = await Clip.find(filter).sort({ startSec: 1, createdAt: -1 }).lean();
-    res.json({ clips });
+    const signedClips = await Promise.all(clips.map((c) => attachSignedClipUrls(c)));
+    res.json({ clips: signedClips });
   })
 );
 
@@ -76,7 +91,8 @@ clipRouter.get(
       throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
     }
 
-    res.json({ clip });
+    const signedClip = await attachSignedClipUrls(clip);
+    res.json({ clip: signedClip });
   })
 );
 
@@ -112,7 +128,8 @@ clipRouter.patch(
       throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
     }
 
-    res.json({ clip });
+    const signedClip = await attachSignedClipUrls(clip);
+    res.json({ clip: signedClip });
   })
 );
 
@@ -133,6 +150,11 @@ clipRouter.delete(
     if (!deleted) {
       throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
     }
+
+    await Promise.allSettled([
+      deleted.videoKey ? deleteR2Object(deleted.videoKey) : Promise.resolve(),
+      deleted.thumbnailKey ? deleteR2Object(deleted.thumbnailKey) : Promise.resolve(),
+    ]);
 
     res.json({ deletedClipId: deleted._id.toString() });
   })
