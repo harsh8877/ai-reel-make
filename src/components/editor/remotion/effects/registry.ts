@@ -6,6 +6,7 @@ import { flashTransitionEffect } from "./flash-transition";
 import { bwMomentEffect } from "./bw-moment";
 import { keywordStackEffect } from "./keyword-stack";
 import { progressBarEffect } from "./progress-bar";
+import { textBehindSpeakerEffect } from "./text-behind-speaker";
 
 /**
  * Single registry for all Remotion effects.
@@ -18,6 +19,7 @@ export const EFFECT_REGISTRY: Record<EffectType, EffectDefinition> = {
   "bw-moment": bwMomentEffect,
   "keyword-stack": keywordStackEffect,
   "progress-bar": progressBarEffect,
+  "text-behind-speaker": textBehindSpeakerEffect,
 };
 
 export const EFFECT_LIST: EffectDefinition[] = Object.values(EFFECT_REGISTRY);

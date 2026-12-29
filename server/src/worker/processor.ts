@@ -13,6 +13,7 @@ import { snapMomentsToSentences } from "./snap.js";
 import {
   cutVerticalCenterCrop,
   extractAudioToMp3,
+  extractFilmstripThumbnails,
   extractThumbnailJpg,
 } from "./ffmpeg.js";
 import type { ReelProcessingJobData } from "./queue.js";
@@ -68,6 +69,8 @@ function buildInitialEditDoc(params: {
     clipId: params.clipId,
     fps: EDITOR_FPS,
     trim: { from: 0, to: durationFrames },
+    segments: [{ id: `seg-${params.clipId}-0`, from: 0, to: durationFrames }],
+    markers: [],
     words: relativeWords,
     subtitleStyle: {
       preset: "gradient",
@@ -191,6 +194,7 @@ export async function processReelJob(
 
       const localClipPath = path.join(tempDir, `clip-${i + 1}.mp4`);
       const localThumbPath = path.join(tempDir, `thumb-${i + 1}.jpg`);
+      const localStripDir = path.join(tempDir, `strip-${i + 1}`);
       const r2ClipKey = `clips/${userId}/${projectId}/${clipId}.mp4`;
       const r2ThumbKey = `clips/${userId}/${projectId}/${clipId}.jpg`;
 
@@ -206,10 +210,28 @@ export async function processReelJob(
       await cutVerticalCenterCrop(sourceVideoPath, localClipPath, moment.start, moment.end);
       await extractThumbnailJpg(localClipPath, localThumbPath).catch(() => undefined);
 
+      // Extract real FFmpeg filmstrip frames for timeline preview
+      const clipDurationSec = Math.max(1, moment.end - moment.start);
+      const localStripPaths = await extractFilmstripThumbnails(
+        localClipPath,
+        localStripDir,
+        clipDurationSec,
+        10
+      ).catch(() => [] as string[]);
+
       await uploadFileToR2(localClipPath, r2ClipKey, "video/mp4");
       const thumbUploaded = await uploadFileToR2(localThumbPath, r2ThumbKey, "image/jpeg")
         .then(() => true)
         .catch(() => false);
+
+      const filmstripKeys: string[] = [];
+      for (let f = 0; f < localStripPaths.length; f++) {
+        const key = `clips/${userId}/${projectId}/${clipId}/strip/frame-${String(f + 1).padStart(2, "0")}.jpg`;
+        const ok = await uploadFileToR2(localStripPaths[f]!, key, "image/jpeg")
+          .then(() => true)
+          .catch(() => false);
+        if (ok) filmstripKeys.push(key);
+      }
 
       const editDoc = buildInitialEditDoc({
         clipId,
@@ -225,11 +247,12 @@ export async function processReelJob(
         title: moment.title,
         startSec: moment.start,
         endSec: moment.end,
-        durationSec: Number((moment.end - moment.start).toFixed(2)),
+        durationSec: Number(clipDurationSec.toFixed(2)),
         whyThisMoment: moment.reason,
         viralScore: Math.max(78, 96 - i * 4),
         videoKey: r2ClipKey,
         thumbnailKey: thumbUploaded ? r2ThumbKey : undefined,
+        filmstripKeys,
         status: "ready" as const,
         editDoc,
       });

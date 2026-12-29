@@ -4,8 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { Player, type PlayerRef } from "@remotion/player";
 import {
-  AlertCircle,
   ArrowLeft,
+  AlertCircle,
   Captions,
   Check,
   Code2,
@@ -16,6 +16,7 @@ import {
   Palette,
   Redo2,
   RefreshCw,
+  Scissors,
   Sparkles,
   Undo2,
 } from "lucide-react";
@@ -25,15 +26,27 @@ import { ReelComposition } from "./remotion/reel-composition";
 import { SubtitlesPanel } from "./panels/subtitles-panel";
 import { EffectsPanel } from "./panels/effects-panel";
 import { ColourPanel } from "./panels/colour-panel";
+import { CleanupPanel } from "./panels/cleanup-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
-import { exportClip, getClip, getJobStatus, getProject, updateClip } from "@/lib/api";
-import { EDITOR_FPS, useEditDocStore } from "@/stores/edit-doc-store";
+import {
+  exportClip,
+  generateClipThumbnails,
+  getClip,
+  getJobStatus,
+  getProject,
+  updateClip,
+} from "@/lib/api";
+import {
+  EDITOR_FPS,
+  getEffectiveSegments,
+  useEditDocStore,
+} from "@/stores/edit-doc-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "subtitles" | "effects" | "colour";
+type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -70,6 +83,17 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   const [clip, setClip] = React.useState<ApiClip | null>(null);
   const [project, setProject] = React.useState<ApiProject | null>(null);
   const [saveState, setSaveState] = React.useState<SaveState>("idle");
+  const [filmstripUrls, setFilmstripUrls] = React.useState<string[]>([]);
+  const [isGeneratingThumbs, setIsGeneratingThumbs] = React.useState(false);
+
+  const selectedSegmentId = useEditDocStore((s) => s.selectedSegmentId);
+  const loopEnabled = useEditDocStore((s) => s.loopEnabled);
+  const loopSelection = useEditDocStore((s) => s.loopSelection);
+  const setLoopEnabled = useEditDocStore((s) => s.setLoopEnabled);
+  const setLoopSelection = useEditDocStore((s) => s.setLoopSelection);
+  const splitAtFrame = useEditDocStore((s) => s.splitAtFrame);
+  const deleteSegment = useEditDocStore((s) => s.deleteSegment);
+  const addMarker = useEditDocStore((s) => s.addMarker);
 
   const [leftTab, setLeftTab] = React.useState<LeftTabId>("subtitles");
   const [mobileSheet, setMobileSheet] = React.useState<MobileSheetId>(null);
@@ -105,6 +129,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     try {
       const fetchedClip = await getClip(clipId);
       setClip(fetchedClip);
+      setFilmstripUrls(fetchedClip.filmstripUrls ?? []);
       initDoc(fetchedClip.editDoc);
       lastSavedJsonRef.current = JSON.stringify(fetchedClip.editDoc);
       setSaveState("saved");
@@ -151,13 +176,39 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     };
   }, [doc, clip, loadStatus]);
 
-  // Bi-directional @remotion/player sync
+  // Bi-directional @remotion/player sync + skip deleted segments + loop selection
   React.useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
 
     const onFrameUpdate = (event: { detail: { frame: number } }) => {
-      setCurrentFrame(event.detail.frame);
+      const f = event.detail.frame;
+      const store = useEditDocStore.getState();
+
+      // 1. Honour active loop selection
+      if (store.loopEnabled && store.loopSelection && store.isPlaying) {
+        if (f >= store.loopSelection.to || f < store.loopSelection.from) {
+          player.seekTo(store.loopSelection.from);
+          setCurrentFrame(store.loopSelection.from);
+          return;
+        }
+      }
+
+      // 2. Skip removed gaps between segments during playback
+      if (store.doc && store.isPlaying) {
+        const segs = getEffectiveSegments(store.doc);
+        const insideAny = segs.some((s) => f >= s.from && f <= s.to);
+        if (!insideAny) {
+          const nextSeg = segs.find((s) => s.from > f) ?? segs[0];
+          if (nextSeg) {
+            player.seekTo(nextSeg.from);
+            setCurrentFrame(nextSeg.from);
+            return;
+          }
+        }
+      }
+
+      setCurrentFrame(f);
     };
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
@@ -211,11 +262,62 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       if (e.code === "Space" && !isTyping && !exportOpen && !jsonOpen) {
         e.preventDefault();
         handleTogglePlay();
+        return;
+      }
+
+      if (!isTyping && !exportOpen && !jsonOpen) {
+        const key = e.key.toLowerCase();
+        if (key === "s" && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          const cur = useEditDocStore.getState().currentFrame;
+          if (splitAtFrame(cur)) {
+            toast({ title: "Split segment", description: `Cut at frame ${cur}.` });
+          }
+        } else if ((e.key === "Delete" || e.key === "Backspace") && selectedSegmentId) {
+          e.preventDefault();
+          deleteSegment(selectedSegmentId);
+        } else if (key === "m") {
+          e.preventDefault();
+          const cur = useEditDocStore.getState().currentFrame;
+          addMarker(cur, `Marker ${cur}f`);
+          toast({ title: "Marker added", description: `Pinned at frame ${cur}.` });
+        } else if (key === "l") {
+          e.preventDefault();
+          if (loopEnabled) {
+            setLoopEnabled(false);
+          } else {
+            const currentDoc = useEditDocStore.getState().doc;
+            if (currentDoc) {
+              const segs = getEffectiveSegments(currentDoc);
+              const seg = segs.find((s) => s.id === selectedSegmentId) ?? segs[0];
+              if (seg) {
+                setLoopSelection({ from: seg.from, to: seg.to });
+                setLoopEnabled(true);
+                handleSeek(seg.from);
+              }
+            }
+          }
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [undo, redo, handleTogglePlay, exportOpen, jsonOpen]);
+  }, [
+    undo,
+    redo,
+    handleTogglePlay,
+    handleSeek,
+    exportOpen,
+    jsonOpen,
+    splitAtFrame,
+    deleteSegment,
+    addMarker,
+    selectedSegmentId,
+    loopEnabled,
+    loopSelection,
+    setLoopEnabled,
+    setLoopSelection,
+  ]);
 
   const pollExportJob = React.useCallback(
     (jobId: string) => {
@@ -326,9 +428,34 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   const projectName = project?.title ?? "ReelCraft Project";
   const hookQuote = doc.words.map((w) => w.text).join(" ");
 
+  const handleGenerateThumbnails = async () => {
+    if (!clip) return;
+    setIsGeneratingThumbs(true);
+    try {
+      const res = await generateClipThumbnails(clip._id);
+      setFilmstripUrls(res.filmstripUrls);
+      toast.success("Thumbnails generated", `${res.filmstripUrls.length} FFmpeg frames loaded.`);
+    } catch (err) {
+      toast.error("Thumbnail generation failed", err instanceof Error ? err.message : undefined);
+    } finally {
+      setIsGeneratingThumbs(false);
+    }
+  };
+
   const renderLeftPanelContent = (tab: LeftTabId) => {
     if (tab === "subtitles") return <SubtitlesPanel />;
-    if (tab === "effects") return <EffectsPanel />;
+    if (tab === "effects") {
+      return (
+        <EffectsPanel
+          videoUrl={clip?.videoUrl}
+          onClipRefreshed={(refreshed) => {
+            setClip(refreshed);
+            setFilmstripUrls(refreshed.filmstripUrls ?? []);
+          }}
+        />
+      );
+    }
+    if (tab === "cleanup") return <CleanupPanel />;
     return <ColourPanel />;
   };
 
@@ -339,7 +466,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         ? "Effects"
         : mobileSheet === "colour"
           ? "Colour"
-          : "Edit Assistant";
+          : mobileSheet === "cleanup"
+            ? "Cleanup"
+            : "Edit Assistant";
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -449,10 +578,11 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       {/* MIDDLE WORKSPACE */}
       <div className="grid min-h-0 flex-1 grid-cols-1 min-[900px]:grid-cols-[310px_minmax(0,1fr)_320px] xl:grid-cols-[336px_minmax(0,1fr)_348px]">
         <aside className="hidden min-h-0 flex-col border-r border-rc-border bg-rc-surface/70 min-[900px]:flex">
-          <div className="border-b border-rc-border p-3">
+          <div className="border-b border-rc-border p-3 overflow-x-auto">
             <Tabs
               items={[
-                { id: "subtitles", label: "Subtitles", icon: <Captions className="h-3.5 w-3.5" /> },
+                { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
+                { id: "cleanup", label: "Cleanup", icon: <Scissors className="h-3.5 w-3.5" /> },
                 { id: "effects", label: "Effects", icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: "colour", label: "Colour", icon: <Palette className="h-3.5 w-3.5" /> },
               ]}
@@ -510,10 +640,11 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       </div>
 
       {/* MOBILE BOTTOM BAR (< 900px) */}
-      <div className="flex shrink-0 items-center justify-around gap-1 border-t border-rc-border bg-rc-surface px-2 py-1.5 min-[900px]:hidden">
+      <div className="flex shrink-0 items-center justify-around gap-1 border-t border-rc-border bg-rc-surface px-1 py-1.5 min-[900px]:hidden">
         {(
           [
-            { id: "subtitles", label: "Subtitles", icon: Captions },
+            { id: "subtitles", label: "Subs", icon: Captions },
+            { id: "cleanup", label: "Cleanup", icon: Scissors },
             { id: "effects", label: "Effects", icon: Sparkles },
             { id: "colour", label: "Colour", icon: Palette },
             { id: "chat", label: "Chat", icon: MessageSquare },
@@ -524,7 +655,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             type="button"
             onClick={() => setMobileSheet(id)}
             className={cn(
-              "flex flex-1 flex-col items-center gap-0.5 rounded-[10px] py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
+              "flex flex-1 flex-col items-center gap-0.5 rounded-[10px] py-1.5 text-[10px] font-medium transition-colors rc-focus-ring",
               mobileSheet === id ? "bg-rc-raised text-[#FF8866]" : "text-rc-muted hover:text-rc-text"
             )}
           >
@@ -534,7 +665,13 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         ))}
       </div>
 
-      <EditorTimeline onSeek={handleSeek} onTogglePlay={handleTogglePlay} />
+      <EditorTimeline
+        filmstripUrls={filmstripUrls}
+        isGeneratingThumbnails={isGeneratingThumbs}
+        onGenerateThumbnails={() => void handleGenerateThumbnails()}
+        onSeek={handleSeek}
+        onTogglePlay={handleTogglePlay}
+      />
 
       <EditorBottomSheet
         open={mobileSheet !== null}
@@ -542,7 +679,16 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         title={mobileSheetTitle}
       >
         {mobileSheet === "subtitles" && <SubtitlesPanel />}
-        {mobileSheet === "effects" && <EffectsPanel />}
+        {mobileSheet === "cleanup" && <CleanupPanel />}
+        {mobileSheet === "effects" && (
+          <EffectsPanel
+            videoUrl={clip?.videoUrl}
+            onClipRefreshed={(refreshed) => {
+              setClip(refreshed);
+              setFilmstripUrls(refreshed.filmstripUrls ?? []);
+            }}
+          />
+        )}
         {mobileSheet === "colour" && <ColourPanel />}
         {mobileSheet === "chat" && (
           <div className="h-[52dvh]">

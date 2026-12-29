@@ -61,6 +61,7 @@ const VALID_EFFECT_TYPES: EffectType[] = [
   "bw-moment",
   "keyword-stack",
   "progress-bar",
+  "text-behind-speaker",
 ];
 
 const VALID_COLOUR_PRESETS: ColourPresetId[] = [

@@ -5,6 +5,7 @@ import { AbsoluteFill, OffthreadVideo, useCurrentFrame, useVideoConfig } from "r
 import type { EditDoc } from "@/types/edit-doc";
 import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subtitles";
 import { getEffectDefinition } from "./effects/registry";
+import { resolveCropAtFrame } from "@/lib/crop-math";
 
 export interface ReelCompositionProps {
   doc: EditDoc;
@@ -26,6 +27,9 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
   const { trim, words, subtitleStyle, effects, colour, fps } = doc;
 
   const isOutsideTrim = frame < trim.from || frame >= trim.to;
+  const activeSegments = doc.segments && doc.segments.length > 0 ? doc.segments : [trim];
+  const isInCutGap =
+    !isOutsideTrim && !activeSegments.some((seg) => frame >= seg.from && frame <= seg.to);
 
   // Evaluate every registered effect strictly from EditDoc JSON
   let scale = 1;
@@ -85,6 +89,15 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
   const orbX = 50 + Math.sin(frame / 36) * 14;
   const orbY = 30 + Math.cos(frame / 48) * 10;
 
+  // Resolve smoothed face-tracking or manual crop identically in preview & export
+  const activeCrop = resolveCropAtFrame(doc.crop, frame);
+  const combinedScale = scale * activeCrop.zoom;
+  const objectPosition = `${(activeCrop.centerX * 100).toFixed(2)}% ${(activeCrop.centerY * 100).toFixed(2)}%`;
+
+  // Split effects: background-layer (text-behind-speaker) vs top overlays (flash, progress, keywords)
+  const behindSubtitleEffects = effects.filter((fx) => fx.type === "text-behind-speaker");
+  const foregroundEffects = effects.filter((fx) => fx.type !== "text-behind-speaker");
+
   return (
     <AbsoluteFill
       style={{
@@ -93,18 +106,23 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         overflow: "hidden",
       }}
     >
-      {/* Colour-graded & effect-transformed main visual layer */}
+      {/* Colour-graded & face-tracked / cropped main visual layer */}
       <AbsoluteFill
         style={{
           filter: filterString,
-          transform: `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px) scale(${scale.toFixed(4)})`,
-          transformOrigin: "center center",
+          transform: `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px) scale(${combinedScale.toFixed(4)})`,
+          transformOrigin: objectPosition,
         }}
       >
         {videoUrl ? (
           <OffthreadVideo
             src={videoUrl}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition,
+            }}
           />
         ) : (
           <>
@@ -126,6 +144,22 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         )}
       </AbsoluteFill>
 
+      {/* Text-behind-speaker effect layer (giant text + MediaPipe person cutout above it) */}
+      {behindSubtitleEffects.map((fx) => {
+        const def = getEffectDefinition(fx.type);
+        const Overlay = def?.Overlay;
+        if (!Overlay) return null;
+        return (
+          <Overlay
+            key={fx.id}
+            effect={fx}
+            frame={frame}
+            totalFrames={durationInFrames}
+            fps={fps}
+          />
+        );
+      })}
+
       {/* Top HUD */}
       <div
         style={{
@@ -133,6 +167,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           top: 64,
           left: 56,
           right: 56,
+          zIndex: 30,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -178,6 +213,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             right: 112,
             top: `${safePositionY}%`,
             transform: "translateY(-50%)",
+            zIndex: 40,
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
@@ -188,7 +224,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
       )}
 
       {/* Registry-driven Effect Overlays (flash-transition, keyword-stack, progress-bar, etc.) */}
-      {effects.map((fx) => {
+      {foregroundEffects.map((fx) => {
         const def = getEffectDefinition(fx.type);
         const Overlay = def?.Overlay;
         if (!Overlay) return null;
@@ -203,11 +239,11 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         );
       })}
 
-      {/* Outside Trim Range overlay */}
-      {isOutsideTrim && (
+      {/* Outside Trim / Removed Segment overlay */}
+      {(isOutsideTrim || isInCutGap) && (
         <AbsoluteFill
           style={{
-            background: "rgba(11,11,15,0.62)",
+            background: "rgba(11,11,15,0.68)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -224,7 +260,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
               fontWeight: 600,
             }}
           >
-            Outside Trim Range
+            {isInCutGap ? "Removed Segment" : "Outside Trim Range"}
           </div>
         </AbsoluteFill>
       )}

@@ -3,6 +3,35 @@ export interface FrameRange {
   to: number;
 }
 
+export interface SegmentItem {
+  id: string;
+  from: number;
+  to: number;
+}
+
+export interface MarkerItem {
+  id: string;
+  frame: number;
+  label: string;
+  color: string;
+}
+
+export interface CropKeyframe {
+  frame: number;
+  centerX: number;
+  centerY: number;
+  zoom?: number;
+}
+
+export interface CropConfig {
+  mode: "auto-face" | "manual";
+  smoothing: number;
+  manualX: number;
+  manualY: number;
+  manualZoom: number;
+  keyframes: CropKeyframe[];
+}
+
 export interface WordCue {
   text: string;
   from: number;
@@ -32,7 +61,8 @@ export type EffectType =
   | "flash-transition"
   | "bw-moment"
   | "keyword-stack"
-  | "progress-bar";
+  | "progress-bar"
+  | "text-behind-speaker";
 
 export interface EffectItem {
   id: string;
@@ -58,6 +88,9 @@ export interface EditDoc {
   clipId: string;
   fps: 30;
   trim: FrameRange;
+  segments?: SegmentItem[];
+  markers?: MarkerItem[];
+  crop?: CropConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

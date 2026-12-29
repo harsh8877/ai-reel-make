@@ -74,6 +74,7 @@ export interface ApiClip {
   status: ClipStatus;
   videoUrl: string | null;
   thumbnailUrl: string | null;
+  filmstripUrls?: string[];
   editDoc: EditDoc;
   createdAt: string;
   updatedAt: string;

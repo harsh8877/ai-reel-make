@@ -4,12 +4,59 @@ import { create } from "zustand";
 import type {
   ColourGrading,
   ColourPresetId,
+  CropConfig,
   EditDoc,
   EffectItem,
+  MarkerItem,
+  SegmentItem,
   SubtitleStyleConfig,
   WordCue,
 } from "@/types/edit-doc";
+import { DEFAULT_CROP_CONFIG } from "@/lib/crop-math";
 import { clamp } from "@/lib/format";
+
+/**
+ * Returns the ordered kept playback segments for an EditDoc (falls back to `[doc.trim]`).
+ */
+export function getEffectiveSegments(doc: EditDoc): SegmentItem[] {
+  if (doc.segments && doc.segments.length > 0) {
+    return [...doc.segments].sort((a, b) => a.from - b.from);
+  }
+  return [{ id: `seg-${doc.clipId}-0`, from: doc.trim.from, to: doc.trim.to }];
+}
+
+/**
+ * Subtracts a list of `[from, to]` cut intervals from existing kept segments.
+ */
+function subtractRanges(
+  segments: SegmentItem[],
+  cuts: Array<{ from: number; to: number }>
+): SegmentItem[] {
+  let current = segments.map((s) => ({ ...s })).sort((a, b) => a.from - b.from);
+  const sortedCuts = [...cuts].sort((a, b) => a.from - b.from);
+
+  for (const cut of sortedCuts) {
+    const next: SegmentItem[] = [];
+    for (const seg of current) {
+      // No overlap
+      if (cut.to <= seg.from || cut.from >= seg.to) {
+        next.push(seg);
+        continue;
+      }
+      // Left remainder
+      if (cut.from - seg.from >= 4) {
+        next.push({ id: `${seg.id}-l-${cut.from}`, from: seg.from, to: cut.from });
+      }
+      // Right remainder
+      if (seg.to - cut.to >= 4) {
+        next.push({ id: `${seg.id}-r-${cut.to}`, from: cut.to, to: seg.to });
+      }
+    }
+    current = next;
+  }
+
+  return current.length > 0 ? current : segments;
+}
 
 export const EDITOR_FPS = 30 as const;
 const MAX_HISTORY = 50;
@@ -122,16 +169,30 @@ interface EditDocStoreState {
   future: EditDoc[];
   currentFrame: number;
   isPlaying: boolean;
+  selectedSegmentId: string | null;
+  timelineZoom: number;
+  loopEnabled: boolean;
+  loopSelection: { from: number; to: number } | null;
 
   initDoc: (doc: EditDoc) => void;
   setCurrentFrame: (frame: number) => void;
   setIsPlaying: (playing: boolean) => void;
   togglePlaying: () => void;
+  setSelectedSegmentId: (id: string | null) => void;
+  setTimelineZoom: (zoom: number) => void;
+  setLoopEnabled: (enabled: boolean) => void;
+  setLoopSelection: (range: { from: number; to: number } | null) => void;
 
   /** Core history-aware updater */
   mutateDoc: (updater: (draft: EditDoc) => EditDoc) => void;
 
   setTrim: (from: number, to: number) => void;
+  splitAtFrame: (frame: number) => boolean;
+  deleteSegment: (segmentId: string) => boolean;
+  applyDetectedCuts: (cuts: Array<{ from: number; to: number; kind: "pause" | "filler" }>) => void;
+  addMarker: (frame: number, label: string, color?: string) => void;
+  removeMarker: (id: string) => void;
+  updateCrop: (patch: Partial<CropConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
   addWord: (text: string) => void;
   removeWord: (index: number) => void;
@@ -154,15 +215,24 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
   future: [],
   currentFrame: 0,
   isPlaying: false,
+  selectedSegmentId: null,
+  timelineZoom: 1,
+  loopEnabled: false,
+  loopSelection: null,
 
   initDoc: (doc) => {
+    const segments = getEffectiveSegments(doc);
     set({
-      doc: cloneDoc(doc),
+      doc: { ...cloneDoc(doc), segments, markers: doc.markers ?? [] },
       totalFrames: Math.max(90, doc.trim.to),
       past: [],
       future: [],
       currentFrame: doc.trim.from,
       isPlaying: false,
+      selectedSegmentId: segments[0]?.id ?? null,
+      timelineZoom: 1,
+      loopEnabled: false,
+      loopSelection: null,
     });
   },
 
@@ -174,6 +244,14 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
   setIsPlaying: (playing) => set({ isPlaying: playing }),
 
   togglePlaying: () => set((s) => ({ isPlaying: !s.isPlaying })),
+
+  setSelectedSegmentId: (id) => set({ selectedSegmentId: id }),
+
+  setTimelineZoom: (zoom) => set({ timelineZoom: clamp(zoom, 1, 6) }),
+
+  setLoopEnabled: (enabled) => set({ loopEnabled: enabled }),
+
+  setLoopSelection: (range) => set({ loopSelection: range }),
 
   mutateDoc: (updater) => {
     const current = get().doc;
@@ -194,6 +272,106 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     get().mutateDoc((draft) => ({
       ...draft,
       trim: { from: safeFrom, to: safeTo },
+    }));
+  },
+
+  splitAtFrame: (frame) => {
+    const doc = get().doc;
+    if (!doc) return false;
+    const segments = getEffectiveSegments(doc);
+    const targetIdx = segments.findIndex((s) => frame >= s.from + 6 && frame <= s.to - 6);
+    if (targetIdx === -1) return false;
+
+    const target = segments[targetIdx]!;
+    const left: SegmentItem = { id: `seg-${Date.now()}-a`, from: target.from, to: frame };
+    const right: SegmentItem = { id: `seg-${Date.now()}-b`, from: frame, to: target.to };
+
+    get().mutateDoc((draft) => {
+      const nextSegments = [...getEffectiveSegments(draft)];
+      nextSegments.splice(targetIdx, 1, left, right);
+      return { ...draft, segments: nextSegments };
+    });
+
+    set({ selectedSegmentId: right.id });
+    return true;
+  },
+
+  deleteSegment: (segmentId) => {
+    const doc = get().doc;
+    if (!doc) return false;
+    const segments = getEffectiveSegments(doc);
+    if (segments.length <= 1) return false;
+
+    const nextSegments = segments.filter((s) => s.id !== segmentId);
+    if (nextSegments.length === segments.length) return false;
+
+    get().mutateDoc((draft) => ({
+      ...draft,
+      segments: nextSegments,
+      trim: {
+        from: nextSegments[0]!.from,
+        to: nextSegments[nextSegments.length - 1]!.to,
+      },
+    }));
+
+    set({ selectedSegmentId: nextSegments[0]?.id ?? null });
+    return true;
+  },
+
+  applyDetectedCuts: (cuts) => {
+    if (cuts.length === 0) return;
+    get().mutateDoc((draft) => {
+      const currentSegments = getEffectiveSegments(draft);
+      const nextSegments = subtractRanges(currentSegments, cuts);
+
+      // Remove word cues overlapping removed filler ranges
+      const fillerCuts = cuts.filter((c) => c.kind === "filler");
+      const nextWords = draft.words.filter(
+        (w) => !fillerCuts.some((c) => w.from >= c.from && w.to <= c.to)
+      );
+
+      return {
+        ...draft,
+        segments: nextSegments,
+        trim: {
+          from: nextSegments[0]!.from,
+          to: nextSegments[nextSegments.length - 1]!.to,
+        },
+        words: nextWords,
+      };
+    });
+  },
+
+  addMarker: (frame, label, color = "#FBBF24") => {
+    const cleanLabel = label.trim() || `Marker ${frame}f`;
+    const total = get().totalFrames;
+    const marker: MarkerItem = {
+      id: `m-${Date.now()}`,
+      frame: clamp(Math.round(frame), 0, Math.max(0, total - 1)),
+      label: cleanLabel.slice(0, 60),
+      color,
+    };
+    get().mutateDoc((draft) => ({
+      ...draft,
+      markers: [...(draft.markers ?? []), marker].sort((a, b) => a.frame - b.frame),
+    }));
+  },
+
+  removeMarker: (id) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      markers: (draft.markers ?? []).filter((m) => m.id !== id),
+    }));
+  },
+
+  updateCrop: (patch) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      crop: {
+        ...DEFAULT_CROP_CONFIG,
+        ...(draft.crop ?? {}),
+        ...patch,
+      },
     }));
   },
 

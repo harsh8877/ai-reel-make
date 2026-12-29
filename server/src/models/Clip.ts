@@ -58,6 +58,14 @@ const clipSchema = new Schema(
       type: String,
       trim: true,
     },
+    filmstripKeys: {
+      type: [String],
+      default: [],
+    },
+    maskKeys: {
+      type: [String],
+      default: [],
+    },
     status: {
       type: String,
       enum: CLIP_STATUSES,

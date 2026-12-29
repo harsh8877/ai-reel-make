@@ -21,6 +21,7 @@ export const effectTypeSchema = z.enum([
   "bw-moment",
   "keyword-stack",
   "progress-bar",
+  "text-behind-speaker",
 ]);
 
 export const colourPresetSchema = z.enum([

@@ -104,8 +104,24 @@ export async function processExportJob(
       ? await createPresignedReadUrl(clip.videoKey, 3600).catch(() => null)
       : null;
 
+    // Sign any persisted MediaPipe foreground segmentation mask keys so export matches preview 1:1
+    const signedEffects = await Promise.all(
+      clip.editDoc.effects.map(async (fx) => {
+        const maskKey = fx.params?.maskKey;
+        if (typeof maskKey === "string" && maskKey.length > 0) {
+          const signedMaskUrl = await createPresignedReadUrl(maskKey, 3600).catch(() => null);
+          return signedMaskUrl
+            ? { ...fx, params: { ...fx.params, maskUrl: signedMaskUrl } }
+            : fx;
+        }
+        return fx;
+      })
+    );
+
+    const signedDoc = { ...clip.editDoc, effects: signedEffects };
+
     const inputProps = {
-      doc: clip.editDoc,
+      doc: signedDoc,
       title: clip.title,
       hookQuote: clip.editDoc.words.map((w) => w.text).join(" "),
       videoUrl: videoUrl ?? undefined,

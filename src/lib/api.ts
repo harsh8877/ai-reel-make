@@ -500,3 +500,80 @@ export async function exportClip(
     body: JSON.stringify({ editDoc }),
   });
 }
+
+export interface DetectedCut {
+  id: string;
+  kind: "pause" | "filler";
+  label: string;
+  detail: string;
+  from: number;
+  to: number;
+  durationSec: number;
+  wordIndices: number[];
+}
+
+export interface DetectCutsResponse {
+  suggestions: DetectedCut[];
+  stats: {
+    pauseCount: number;
+    fillerCount: number;
+    totalSavedFrames: number;
+    totalSavedSec: number;
+  };
+}
+
+export async function detectClipCuts(
+  clipId: string,
+  payload: {
+    minPauseSec: number;
+    padFrames?: number;
+    includePauses: boolean;
+    includeFillers: boolean;
+    customFillers?: string[];
+    editDoc?: EditDoc;
+  }
+): Promise<DetectCutsResponse> {
+  return apiFetch<DetectCutsResponse>(
+    `/api/clips/${encodeURIComponent(clipId)}/detect-cuts`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function generateClipThumbnails(
+  clipId: string
+): Promise<{ filmstripUrls: string[] }> {
+  return apiFetch<{ filmstripUrls: string[] }>(
+    `/api/clips/${encodeURIComponent(clipId)}/thumbnails`,
+    { method: "POST" }
+  );
+}
+
+export async function reframeClip(
+  clipId: string,
+  payload: { cropCenterX: number; cropCenterY: number }
+): Promise<ApiClip> {
+  const data = await apiFetch<{ clip: ApiClip }>(
+    `/api/clips/${encodeURIComponent(clipId)}/reframe`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.clip;
+}
+
+export async function uploadSegmentationMask(
+  clipId: string,
+  payload: { effectId: string; imageDataUrl: string }
+): Promise<{ maskKey: string; maskUrl: string }> {
+  return apiFetch<{ maskKey: string; maskUrl: string }>(
+    `/api/clips/${encodeURIComponent(clipId)}/segmentation-mask`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}

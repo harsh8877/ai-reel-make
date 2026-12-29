@@ -58,6 +58,7 @@ const effectItemSchema = z
       "bw-moment",
       "keyword-stack",
       "progress-bar",
+      "text-behind-speaker",
     ]),
     from: z.number().int().min(0),
     to: z.number().int().min(0),
@@ -77,15 +78,62 @@ const colourGradingSchema = z.object({
   preset: z.enum(["natural", "warm", "cool", "mono", "cinematic"]),
 });
 
+const segmentItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(120),
+    from: z.number().int().min(0),
+    to: z.number().int().positive(),
+  })
+  .refine((s) => s.to > s.from, {
+    message: "Segment `to` frame must be greater than `from` frame",
+  });
+
+const markerItemSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  frame: z.number().int().min(0),
+  label: z.string().trim().min(1).max(80),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Marker colour must be a hex code"),
+});
+
+const cropKeyframeSchema = z.object({
+  frame: z.number().int().min(0),
+  centerX: z.number().min(0).max(1),
+  centerY: z.number().min(0).max(1),
+  zoom: z.number().min(1).max(2.5).optional(),
+});
+
+const cropConfigSchema = z.object({
+  mode: z.enum(["auto-face", "manual"]),
+  smoothing: z.number().min(0).max(0.95),
+  manualX: z.number().min(0).max(1),
+  manualY: z.number().min(0).max(1),
+  manualZoom: z.number().min(1).max(2.5),
+  keyframes: z.array(cropKeyframeSchema).max(2000),
+});
+
 export const editDocSchema = z.object({
   clipId: z.string().trim().min(1),
   fps: z.literal(30),
   trim: frameRangeSchema,
+  segments: z.array(segmentItemSchema).max(200).optional(),
+  markers: z.array(markerItemSchema).max(200).optional(),
+  crop: cropConfigSchema.optional(),
   words: z.array(wordCueSchema).max(2000),
   subtitleStyle: subtitleStyleSchema,
   effects: z.array(effectItemSchema).max(100),
   colour: colourGradingSchema,
 });
+
+export const detectCutsBodySchema = z.object({
+  minPauseSec: z.number().min(0.25).max(5).default(0.65),
+  padFrames: z.number().int().min(0).max(12).default(2),
+  includePauses: z.boolean().default(true),
+  includeFillers: z.boolean().default(true),
+  customFillers: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
+  editDoc: editDocSchema.optional(),
+});
+
+export type DetectCutsBody = z.infer<typeof detectCutsBodySchema>;
 
 export const updateClipBodySchema = z
   .object({

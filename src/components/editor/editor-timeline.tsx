@@ -1,22 +1,40 @@
 "use client";
 
 import * as React from "react";
-import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { Button } from "@/components/ui";
+import {
+  Flag,
+  ImagePlus,
+  Loader2,
+  Pause,
+  Play,
+  Repeat,
+  Scissors,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { Button, Tooltip, toast } from "@/components/ui";
 import { getEffectDefinition } from "@/components/editor/remotion/effects/registry";
-import { useEditDocStore } from "@/stores/edit-doc-store";
+import {
+  getEffectiveSegments,
+  useEditDocStore,
+} from "@/stores/edit-doc-store";
 import { clamp } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 interface EditorTimelineProps {
+  filmstripUrls: string[];
+  isGeneratingThumbnails: boolean;
+  onGenerateThumbnails: () => void;
   onSeek: (frame: number) => void;
   onTogglePlay: () => void;
 }
 
 type DragState =
   | { kind: "playhead" }
-  | { kind: "trim-start" }
-  | { kind: "trim-end" }
   | {
       kind: "effect-move" | "effect-start" | "effect-end";
       effectId: string;
@@ -34,12 +52,30 @@ function formatTimecode(frame: number, fps: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:${String(remFrames).padStart(2, "0")}`;
 }
 
-export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
+export function EditorTimeline({
+  filmstripUrls,
+  isGeneratingThumbnails,
+  onGenerateThumbnails,
+  onSeek,
+  onTogglePlay,
+}: EditorTimelineProps) {
   const doc = useEditDocStore((s) => s.doc);
   const totalFrames = useEditDocStore((s) => s.totalFrames);
   const currentFrame = useEditDocStore((s) => s.currentFrame);
   const isPlaying = useEditDocStore((s) => s.isPlaying);
-  const setTrim = useEditDocStore((s) => s.setTrim);
+  const selectedSegmentId = useEditDocStore((s) => s.selectedSegmentId);
+  const timelineZoom = useEditDocStore((s) => s.timelineZoom);
+  const loopEnabled = useEditDocStore((s) => s.loopEnabled);
+  const loopSelection = useEditDocStore((s) => s.loopSelection);
+
+  const setSelectedSegmentId = useEditDocStore((s) => s.setSelectedSegmentId);
+  const setTimelineZoom = useEditDocStore((s) => s.setTimelineZoom);
+  const setLoopEnabled = useEditDocStore((s) => s.setLoopEnabled);
+  const setLoopSelection = useEditDocStore((s) => s.setLoopSelection);
+  const splitAtFrame = useEditDocStore((s) => s.splitAtFrame);
+  const deleteSegment = useEditDocStore((s) => s.deleteSegment);
+  const addMarker = useEditDocStore((s) => s.addMarker);
+  const removeMarker = useEditDocStore((s) => s.removeMarker);
   const updateEffect = useEditDocStore((s) => s.updateEffect);
 
   const trackRef = React.useRef<HTMLDivElement>(null);
@@ -50,6 +86,8 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
     to: number;
   } | null>(null);
   const previewRef = React.useRef<{ id: string; from: number; to: number } | null>(null);
+  const [markerInputOpen, setMarkerInputOpen] = React.useState(false);
+  const [markerLabel, setMarkerLabel] = React.useState("");
 
   const fps = doc?.fps ?? 30;
   const safeTotal = Math.max(1, totalFrames);
@@ -72,10 +110,6 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
 
       if (drag.kind === "playhead") {
         onSeek(targetFrame);
-      } else if (drag.kind === "trim-start") {
-        setTrim(targetFrame, doc.trim.to);
-      } else if (drag.kind === "trim-end") {
-        setTrim(doc.trim.from, targetFrame);
       } else {
         const delta = targetFrame - drag.originFrame;
         const duration = Math.max(10, drag.initialTo - drag.initialFrom);
@@ -122,26 +156,73 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleUp);
     };
-  }, [drag, doc, frameFromClientX, onSeek, setTrim, updateEffect, safeTotal]);
+  }, [drag, doc, frameFromClientX, onSeek, updateEffect, safeTotal]);
 
   if (!doc) return null;
 
+  const segments = getEffectiveSegments(doc);
+  const markers = doc.markers ?? [];
   const playheadPct = (currentFrame / safeTotal) * 100;
-  const trimStartPct = (doc.trim.from / safeTotal) * 100;
-  const trimEndPct = (doc.trim.to / safeTotal) * 100;
 
   const totalSeconds = Math.ceil(safeTotal / fps);
-  const stepSeconds = Math.max(1, Math.ceil(totalSeconds / 8));
+  const stepSeconds = Math.max(
+    1,
+    Math.ceil(totalSeconds / Math.round(8 * timelineZoom))
+  );
   const majorTicks: number[] = [];
   for (let s = 0; s <= totalSeconds; s += stepSeconds) {
     majorTicks.push(s * fps);
   }
 
+  const handleSplit = () => {
+    const ok = splitAtFrame(currentFrame);
+    if (!ok) {
+      toast.warning("Cannot split here", "Move the playhead inside a segment (≥6 frames from edges).");
+    } else {
+      toast({ title: "Split segment", description: `Cut at frame ${currentFrame}.` });
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (!selectedSegmentId) return;
+    const ok = deleteSegment(selectedSegmentId);
+    if (!ok) {
+      toast.warning("Cannot delete", "At least one playback segment must remain.");
+    } else {
+      toast({ title: "Segment deleted", description: "Press Ctrl+Z to undo." });
+    }
+  };
+
+  const handleToggleLoop = () => {
+    if (loopEnabled) {
+      setLoopEnabled(false);
+      return;
+    }
+    const targetSeg = segments.find((s) => s.id === selectedSegmentId) ?? segments[0];
+    if (targetSeg) {
+      setLoopSelection({ from: targetSeg.from, to: targetSeg.to });
+      setLoopEnabled(true);
+      onSeek(targetSeg.from);
+      toast({
+        title: "Loop selection enabled",
+        description: `Looping frames ${targetSeg.from}–${targetSeg.to}.`,
+      });
+    }
+  };
+
+  const handleSubmitMarker = (e: React.FormEvent) => {
+    e.preventDefault();
+    addMarker(currentFrame, markerLabel || `Marker ${formatTimecode(currentFrame, fps)}`);
+    setMarkerLabel("");
+    setMarkerInputOpen(false);
+  };
+
   return (
     <div className="flex shrink-0 flex-col border-t border-rc-border bg-[#0F0F15] select-none">
-      {/* Transport controls bar */}
+      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rc-border px-3 py-2 sm:px-4">
-        <div className="flex items-center gap-1.5">
+        {/* Left: Transport */}
+        <div className="flex items-center gap-1">
           <Button
             size="icon"
             variant="ghost"
@@ -176,25 +257,147 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
 
           <div className="ml-2 flex items-center gap-2 font-mono text-xs tabular-nums">
             <span className="font-semibold text-rc-text">{formatTimecode(currentFrame, fps)}</span>
-            <span className="hidden text-rc-muted sm:inline">
-              Frame {currentFrame} / {safeTotal} ({fps} fps)
+            <span className="hidden text-rc-muted md:inline">
+              {currentFrame}f / {safeTotal}f
             </span>
           </div>
         </div>
 
-        <div className="hidden items-center gap-3 font-mono text-[11px] tabular-nums text-rc-muted md:flex">
-          <span>Trim: {doc.trim.from}f → {doc.trim.to}f</span>
-          <span className="text-rc-border">|</span>
-          <span>{doc.effects.length} fx (drag or resize blocks)</span>
-          <span className="text-rc-border">|</span>
-          <span>{doc.words.length} words</span>
+        {/* Center/Right: NLE Tools */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Tooltip content="Split segment at playhead (S)" placement="top">
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<Scissors className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleSplit}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span className="hidden sm:inline">Split</span>
+            </Button>
+          </Tooltip>
+
+          <Tooltip content="Delete selected segment (Del)" placement="top">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!selectedSegmentId || segments.length <= 1}
+              leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleDeleteSelected}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
+          </Tooltip>
+
+          <Tooltip content="Loop selected segment (L)" placement="top">
+            <Button
+              size="sm"
+              variant={loopEnabled ? "primary" : "secondary"}
+              leftIcon={<Repeat className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleToggleLoop}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span className="hidden sm:inline">Loop</span>
+            </Button>
+          </Tooltip>
+
+          <Tooltip content="Add marker at playhead (M)" placement="top">
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<Flag className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => setMarkerInputOpen((o) => !o)}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span className="hidden sm:inline">Marker</span>
+            </Button>
+          </Tooltip>
+
+          <Tooltip content="Generate FFmpeg filmstrip thumbnails" placement="top">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isGeneratingThumbnails}
+              onClick={onGenerateThumbnails}
+              leftIcon={
+                isGeneratingThumbnails ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                ) : (
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                )
+              }
+              className="h-8 px-2 text-xs"
+            >
+              <span className="hidden xl:inline">Thumbs</span>
+            </Button>
+          </Tooltip>
+
+          {/* Zoom controls */}
+          <div className="ml-1 flex items-center gap-1 rounded-[10px] border border-rc-border bg-rc-surface px-1 py-0.5">
+            <button
+              type="button"
+              aria-label="Zoom out timeline"
+              onClick={() => setTimelineZoom(timelineZoom - 0.5)}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-rc-muted hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+            >
+              <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <span className="min-w-[30px] text-center font-mono text-[10px] tabular-nums text-rc-text">
+              {timelineZoom.toFixed(1)}×
+            </span>
+            <button
+              type="button"
+              aria-label="Zoom in timeline"
+              onClick={() => setTimelineZoom(timelineZoom + 0.5)}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-rc-muted hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+            >
+              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Ruler + Tracks */}
+      {/* Inline Marker Creator */}
+      {markerInputOpen && (
+        <form
+          onSubmit={handleSubmitMarker}
+          className="flex items-center gap-2 border-b border-rc-border bg-rc-surface/90 px-4 py-2"
+        >
+          <Flag className="h-3.5 w-3.5 text-rc-warning" aria-hidden="true" />
+          <span className="font-mono text-[11px] tabular-nums text-rc-muted">
+            {currentFrame}f:
+          </span>
+          <input
+            type="text"
+            autoFocus
+            value={markerLabel}
+            onChange={(e) => setMarkerLabel(e.target.value)}
+            placeholder="Marker label (e.g. Great hook)…"
+            className="h-7 min-w-0 flex-1 max-w-xs rounded-[8px] border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-[#FF7A45]"
+          />
+          <Button type="submit" size="sm" variant="primary" className="h-7 px-3 text-xs">
+            Add
+          </Button>
+          <button
+            type="button"
+            aria-label="Cancel marker"
+            onClick={() => setMarkerInputOpen(false)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-rc-muted hover:text-rc-text"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </form>
+      )}
+
+      {/* Zoomable scrollable tracks */}
       <div className="overflow-x-auto px-3 py-2.5 sm:px-4">
-        <div ref={trackRef} className="relative min-w-[320px] space-y-1.5">
-          {/* Time ruler */}
+        <div
+          ref={trackRef}
+          style={{ width: `${Math.max(100, timelineZoom * 100)}%` }}
+          className="relative min-w-[320px] space-y-1.5"
+        >
+          {/* Time Ruler + Loop Band + Markers */}
           <div
             role="slider"
             tabIndex={0}
@@ -210,8 +413,20 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
               if (e.key === "ArrowRight") onSeek(Math.min(safeTotal - 1, currentFrame + 1));
               if (e.key === "ArrowLeft") onSeek(Math.max(0, currentFrame - 1));
             }}
-            className="relative h-6 cursor-ew-resize rounded-t-[6px] border-b border-white/10 bg-rc-surface/60 rc-focus-ring"
+            className="relative h-7 cursor-ew-resize rounded-t-[6px] border-b border-white/10 bg-rc-surface/70 rc-focus-ring"
           >
+            {/* Active Loop Selection Overlay */}
+            {loopEnabled && loopSelection && (
+              <div
+                aria-hidden="true"
+                style={{
+                  left: `${(loopSelection.from / safeTotal) * 100}%`,
+                  width: `${Math.max(1, ((loopSelection.to - loopSelection.from) / safeTotal) * 100)}%`,
+                }}
+                className="pointer-events-none absolute inset-y-0 border-x-2 border-rc-info bg-rc-info/20"
+              />
+            )}
+
             {majorTicks.map((tickFrame) => {
               const pct = (tickFrame / safeTotal) * 100;
               if (pct > 100) return null;
@@ -228,39 +443,93 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
                 </div>
               );
             })}
+
+            {/* Markers */}
+            {markers.map((marker) => {
+              const pct = (marker.frame / safeTotal) * 100;
+              return (
+                <div
+                  key={marker.id}
+                  style={{ left: `${pct}%` }}
+                  className="group absolute bottom-0 z-10 -translate-x-1/2"
+                >
+                  <button
+                    type="button"
+                    title={`${marker.label} (${marker.frame}f)`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSeek(marker.frame);
+                    }}
+                    className="flex h-3.5 w-3.5 rotate-45 items-center justify-center rounded-[2px] border border-[#0B0B0F] shadow-md transition-transform hover:scale-125"
+                    style={{ backgroundColor: marker.color }}
+                    aria-label={`Jump to marker ${marker.label}`}
+                  />
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeMarker(marker.id);
+                    }}
+                    aria-label={`Delete marker ${marker.label}`}
+                    className="absolute -top-5 left-1/2 hidden -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-[#1C1C26] px-1.5 py-0.5 text-[9px] text-white shadow group-hover:flex"
+                  >
+                    <span>{marker.label}</span>
+                    <X className="h-2.5 w-2.5 text-rc-danger" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
-          {/* Trim Track */}
-          <div className="relative h-6 rounded-[6px] border border-white/[0.06] bg-rc-bg/80">
-            <div
-              style={{
-                left: `${trimStartPct}%`,
-                width: `${Math.max(1, trimEndPct - trimStartPct)}%`,
-              }}
-              className="absolute inset-y-0 rounded-[6px] border border-[#FF7A45]/55 bg-[#FF7A45]/12"
-            >
-              <button
-                type="button"
-                aria-label="Drag trim start"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDrag({ kind: "trim-start" });
-                }}
-                className="absolute -left-1 inset-y-0 w-2.5 cursor-ew-resize rounded-l-[6px] bg-[#FF7A45] transition-transform hover:scale-x-125"
-              />
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[9px] font-medium uppercase tracking-wider text-white/80">
-                Trim
-              </span>
-              <button
-                type="button"
-                aria-label="Drag trim end"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setDrag({ kind: "trim-end" });
-                }}
-                className="absolute -right-1 inset-y-0 w-2.5 cursor-ew-resize rounded-r-[6px] bg-[#FF3D77] transition-transform hover:scale-x-125"
-              />
-            </div>
+          {/* Kept Segments Track with REAL FFmpeg Filmstrip Thumbnails */}
+          <div className="relative h-11 overflow-hidden rounded-[8px] border border-white/[0.07] bg-[#09090D]">
+            {/* Background filmstrip frames */}
+            {filmstripUrls.length > 0 && (
+              <div className="pointer-events-none absolute inset-0 flex opacity-45">
+                {filmstripUrls.map((url, idx) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={`${url}-${idx}`}
+                    src={url}
+                    alt=""
+                    className="h-full flex-1 object-cover border-r border-black/30"
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Interactive Segment Blocks */}
+            {segments.map((seg, idx) => {
+              const left = (seg.from / safeTotal) * 100;
+              const width = Math.max(1.5, ((seg.to - seg.from) / safeTotal) * 100);
+              const isSelected = seg.id === selectedSegmentId;
+
+              return (
+                <button
+                  key={seg.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSegmentId(seg.id);
+                    if (loopEnabled) {
+                      setLoopSelection({ from: seg.from, to: seg.to });
+                    }
+                  }}
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                  className={cn(
+                    "absolute inset-y-0.5 overflow-hidden rounded-[6px] border-2 px-2 text-left transition-colors rc-focus-ring",
+                    isSelected
+                      ? "border-[#FF7A45] bg-[#FF7A45]/15 shadow-[0_0_12px_rgba(255,122,69,0.28)]"
+                      : "border-white/25 bg-white/[0.06] hover:border-white/45"
+                  )}
+                >
+                  <span className="inline-flex rounded bg-[#0B0B0F]/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white backdrop-blur-sm">
+                    S{idx + 1} · {seg.from}–{seg.to}f
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Words Track */}
@@ -290,7 +559,7 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
           </div>
 
           {/* Draggable & Resizable Effects Track */}
-          <div className="relative h-7 rounded-[6px] border border-white/[0.06] bg-rc-bg/70">
+          <div className="relative h-6 rounded-[6px] border border-white/[0.06] bg-rc-bg/70">
             {doc.effects.map((fx) => {
               const def = getEffectDefinition(fx.type);
               const live = effectPreview?.id === fx.id ? effectPreview : fx;
@@ -318,9 +587,8 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
                       initialTo: fx.to,
                     });
                   }}
-                  className="group absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[6px] border px-2 active:cursor-grabbing"
+                  className="absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[5px] border px-2 active:cursor-grabbing"
                 >
-                  {/* Left resize handle */}
                   <button
                     type="button"
                     aria-label={`Resize start of ${def.label}`}
@@ -336,14 +604,11 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
                       });
                     }}
                     style={{ backgroundColor: def.color }}
-                    className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-70 transition-opacity hover:opacity-100"
+                    className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
                   />
-
                   <span className="pointer-events-none truncate font-mono text-[9px] font-semibold text-white/95">
                     {def.label}
                   </span>
-
-                  {/* Right resize handle */}
                   <button
                     type="button"
                     aria-label={`Resize end of ${def.label}`}
@@ -359,7 +624,7 @@ export function EditorTimeline({ onSeek, onTogglePlay }: EditorTimelineProps) {
                       });
                     }}
                     style={{ backgroundColor: def.color }}
-                    className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-70 transition-opacity hover:opacity-100"
+                    className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
                   />
                 </div>
               );
