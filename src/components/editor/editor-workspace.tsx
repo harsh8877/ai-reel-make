@@ -412,9 +412,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
 
   if (loadStatus === "loading") {
     return (
-      <div className="flex h-[100dvh] items-center justify-center bg-rc-bg">
+      <div className="flex h-dvh items-center justify-center bg-rc-bg">
         <div className="flex items-center gap-3 rounded-full border border-rc-border bg-rc-surface px-5 py-2.5 text-sm text-rc-muted">
-          <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />
+          <Loader2 className="h-4 w-4 animate-spin text-rc-accent-start" aria-hidden="true" />
           <span>Loading clip & signed video URL…</span>
         </div>
       </div>
@@ -423,7 +423,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
 
   if (loadStatus === "error" || !clip || !doc) {
     return (
-      <div className="flex h-[100dvh] items-center justify-center bg-rc-bg p-6">
+      <div className="flex h-dvh items-center justify-center bg-rc-bg p-6">
         <Card padding="lg" className="max-w-md space-y-4 text-center">
           <AlertCircle className="mx-auto h-9 w-9 text-rc-danger" aria-hidden="true" />
           <h1 className="font-heading text-xl font-semibold text-rc-text">
@@ -512,7 +512,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 : "Edit Assistant";
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-rc-bg text-rc-text">
+    <div className="flex h-dvh flex-col overflow-hidden bg-rc-bg text-rc-text">
       {/* TOP BAR */}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rc-border bg-[#0E0E14]/95 px-3 backdrop-blur-xl sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -644,7 +644,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         <main className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-[#08080C] p-3 sm:p-5">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-25" />
           <div className="relative z-10 flex h-full max-h-full w-full items-center justify-center">
-            <div className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-[20px] border border-white/15 bg-[#0B0B0F] shadow-[var(--shadow-rc-lg)]">
+            <div className="relative aspect-9/16 h-full max-h-full max-w-full overflow-hidden rounded-rc-lg border border-white/15 bg-rc-bg shadow-rc-lg">
               <Player
                 ref={playerRef}
                 component={ReelComposition}
@@ -670,7 +670,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         <aside className="hidden min-h-0 flex-col border-l border-rc-border bg-rc-surface/70 min-[900px]:flex">
           <div className="flex items-center justify-between border-b border-rc-border px-4 py-3.5">
             <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+              <MessageSquare className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
               <h2 className="font-heading text-sm font-semibold text-rc-text">Edit Assistant</h2>
             </div>
             <span className="rounded-full border border-white/10 bg-rc-raised px-2 py-0.5 font-mono text-[10px] text-rc-muted">
@@ -701,7 +701,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             type="button"
             onClick={() => setMobileSheet(id)}
             className={cn(
-              "flex min-w-[52px] flex-1 shrink-0 flex-col items-center gap-0.5 rounded-[10px] px-1 py-1.5 text-[10px] font-medium transition-colors rc-focus-ring",
+              "flex min-w-13 flex-1 shrink-0 flex-col items-center gap-0.5 rounded-[10px] px-1 py-1.5 text-[10px] font-medium transition-colors rc-focus-ring",
               mobileSheet === id ? "bg-rc-raised text-[#FF8866]" : "text-rc-muted hover:text-rc-text"
             )}
           >
@@ -799,7 +799,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-4 font-mono text-xs text-rc-muted space-y-1">
+          <div className="rounded-rc-md border border-rc-border bg-rc-bg/70 p-4 font-mono text-xs text-rc-muted space-y-1">
             <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
             <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc.trim.from}–{doc.trim.to}</p>
             <p>{doc.words.length} word cues · {doc.effects.length} effects · Look: {doc.colour.preset}</p>
@@ -807,16 +807,16 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           </div>
 
           {exportError && (
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-rc-danger/35 bg-rc-danger/10 p-3 text-xs text-rc-danger">
+            <div className="flex items-start gap-2.5 rounded-rc-md border border-rc-danger/35 bg-rc-danger/10 p-3 text-xs text-rc-danger">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{exportError}</span>
             </div>
           )}
 
           {queuePosition !== null && (
-            <div className="flex items-center justify-between rounded-[12px] border border-[#FF7A45]/35 bg-[#FF7A45]/[0.08] px-4 py-2.5 text-xs">
+            <div className="flex items-center justify-between rounded-rc-md border border-rc-accent-start/35 bg-rc-accent-start/[0.08] px-4 py-2.5 text-xs">
               <span className="font-medium text-rc-text">Waiting in render queue</span>
-              <span className="rounded-full bg-[#FF7A45] px-2.5 py-0.5 font-mono font-bold text-[#0B0B0F]">
+              <span className="rounded-full bg-rc-accent-start px-2.5 py-0.5 font-mono font-bold text-rc-bg">
                 Position #{queuePosition}
               </span>
             </div>
@@ -859,7 +859,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           </>
         }
       >
-        <pre className="max-h-[55vh] overflow-auto rounded-[12px] border border-rc-border bg-[#08080C] p-4 font-mono text-[11px] leading-relaxed text-rc-text">
+        <pre className="max-h-[55vh] overflow-auto rounded-rc-md border border-rc-border bg-[#08080C] p-4 font-mono text-[11px] leading-relaxed text-rc-text">
           {JSON.stringify(doc, null, 2)}
         </pre>
       </Modal>

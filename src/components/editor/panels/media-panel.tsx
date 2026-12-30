@@ -172,7 +172,7 @@ export function MediaPanel() {
       {/* Loudness & Speech Mix */}
       <div className="space-y-3 rounded-[14px] border border-rc-border bg-rc-bg/65 p-3.5">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
-          <Volume2 className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+          <Volume2 className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
           Master Mix & Loudness
         </div>
 
@@ -201,7 +201,7 @@ export function MediaPanel() {
                   className={cn(
                     "rounded-[10px] border px-2 py-2 text-center transition-colors rc-focus-ring",
                     active
-                      ? "border-[#FF7A45]/75 bg-[#FF7A45]/12 text-white"
+                      ? "border-rc-accent-start/75 bg-rc-accent-start/12 text-white"
                       : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
                   )}
                 >
@@ -231,7 +231,7 @@ export function MediaPanel() {
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-[10px] border py-2 text-[11px] font-medium transition-colors rc-focus-ring",
                 kindFilter === id
-                  ? "border-[#FF7A45]/65 bg-[#FF7A45]/12 text-white"
+                  ? "border-rc-accent-start/65 bg-rc-accent-start/12 text-white"
                   : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
               )}
             >
@@ -268,11 +268,11 @@ export function MediaPanel() {
 
         {loading ? (
           <div className="flex items-center justify-center py-5 text-xs text-rc-muted gap-2">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 animate-spin text-rc-accent-start" aria-hidden="true" />
             Loading assets…
           </div>
         ) : filteredAssets.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
             No {kindFilter} assets uploaded yet.
           </div>
         ) : (
@@ -287,10 +287,10 @@ export function MediaPanel() {
                   <img
                     src={asset.url}
                     alt={asset.name}
-                    className="h-9 w-9 shrink-0 rounded-[6px] object-cover border border-white/10"
+                    className="h-9 w-9 shrink-0 rounded-md object-cover border border-white/10"
                   />
                 ) : (
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-rc-raised text-[#FF7A45]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-rc-raised text-rc-accent-start">
                     {asset.kind === "music" ? (
                       <Music className="h-4 w-4" aria-hidden="true" />
                     ) : (
@@ -319,7 +319,7 @@ export function MediaPanel() {
                   type="button"
                   aria-label={`Delete ${asset.name}`}
                   onClick={() => void handleDeleteAsset(asset)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-rc-muted hover:bg-rc-danger/15 hover:text-rc-danger"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rc-muted hover:bg-rc-danger/15 hover:text-rc-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -338,7 +338,7 @@ export function MediaPanel() {
           {audioTracks.map((track) => (
             <div
               key={track.id}
-              className="space-y-3 rounded-[12px] border border-rc-border bg-rc-bg/70 p-3"
+              className="space-y-3 rounded-rc-md border border-rc-border bg-rc-bg/70 p-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-xs font-semibold text-rc-text">
@@ -361,7 +361,7 @@ export function MediaPanel() {
                     type="number"
                     value={track.from}
                     onChange={(e) => updateAudioTrack(track.id, { from: Number(e.target.value) })}
-                    className="w-full rounded-[6px] border border-white/[0.08] bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text"
+                    className="w-full rounded-md border border-white/8 bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text"
                   />
                 </label>
                 <label className="space-y-0.5">
@@ -370,7 +370,7 @@ export function MediaPanel() {
                     type="number"
                     value={track.to}
                     onChange={(e) => updateAudioTrack(track.id, { to: Number(e.target.value) })}
-                    className="w-full rounded-[6px] border border-white/[0.08] bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text"
+                    className="w-full rounded-md border border-white/8 bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text"
                   />
                 </label>
               </div>
@@ -409,7 +409,7 @@ export function MediaPanel() {
                   aria-pressed={track.autoDuck}
                   onClick={() => updateAudioTrack(track.id, { autoDuck: !track.autoDuck })}
                   className={cn(
-                    "w-full rounded-[8px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
+                    "w-full rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
                     track.autoDuck
                       ? "border-rc-success/50 bg-rc-success/10 text-rc-success"
                       : "border-rc-border bg-rc-surface text-rc-muted"
@@ -442,7 +442,7 @@ export function MediaPanel() {
           {imageOverlays.map((img) => (
             <div
               key={img.id}
-              className="space-y-3 rounded-[12px] border border-rc-border bg-rc-bg/70 p-3"
+              className="space-y-3 rounded-rc-md border border-rc-border bg-rc-bg/70 p-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-xs font-semibold text-rc-text">{img.name}</span>

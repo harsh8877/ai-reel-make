@@ -129,7 +129,7 @@ export function ChatPanel() {
                 className={cn(
                   "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border",
                   msg.role === "assistant"
-                    ? "border-[#FF7A45]/40 bg-[#FF7A45]/12 text-[#FF8866]"
+                    ? "border-rc-accent-start/40 bg-rc-accent-start/12 text-[#FF8866]"
                     : "border-white/15 bg-rc-raised text-rc-text"
                 )}
               >
@@ -145,7 +145,7 @@ export function ChatPanel() {
                   "max-w-[86%] space-y-2 rounded-[14px] px-3.5 py-2.5 text-xs leading-relaxed",
                   msg.role === "assistant"
                     ? "border border-rc-border bg-rc-bg/80 text-rc-text"
-                    : "bg-rc-gradient text-white shadow-[var(--shadow-rc-sm)]"
+                    : "bg-rc-gradient text-white shadow-rc-sm"
                 )}
               >
                 <p>{msg.text}</p>
@@ -173,7 +173,7 @@ export function ChatPanel() {
                         description: "Reverted the last chat edit turn.",
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-[8px] border border-white/12 bg-rc-surface px-2 py-1 text-[10px] font-medium text-rc-muted transition-colors hover:border-white/25 hover:text-rc-text rc-focus-ring"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-rc-surface px-2 py-1 text-[10px] font-medium text-rc-muted transition-colors hover:border-white/25 hover:text-rc-text rc-focus-ring"
                   >
                     <Undo2 className="h-3 w-3" aria-hidden="true" />
                     Undo turn
@@ -186,7 +186,7 @@ export function ChatPanel() {
 
         {isSending && (
           <div className="flex items-center gap-2 text-xs text-rc-muted">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#FF7A45]/40 bg-[#FF7A45]/12 text-[#FF8866]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-rc-accent-start/40 bg-rc-accent-start/12 text-[#FF8866]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             </span>
             <span>Applying edits…</span>
@@ -201,7 +201,7 @@ export function ChatPanel() {
             type="button"
             disabled={isSending}
             onClick={() => void handleSend(q)}
-            className="rounded-full border border-rc-border bg-rc-bg/70 px-2.5 py-1 text-[11px] text-rc-muted transition-colors hover:border-[#FF7A45]/50 hover:text-rc-text disabled:opacity-45 rc-focus-ring"
+            className="rounded-full border border-rc-border bg-rc-bg/70 px-2.5 py-1 text-[11px] text-rc-muted transition-colors hover:border-rc-accent-start/50 hover:text-rc-text disabled:opacity-45 rc-focus-ring"
           >
             {q}
           </button>
@@ -221,7 +221,7 @@ export function ChatPanel() {
           disabled={isSending}
           onChange={(e) => setInput(e.target.value)}
           placeholder="English / हिंदी / ગુજરાતી…"
-          className="h-10 min-w-0 flex-1 rounded-[12px] border border-rc-border bg-rc-bg px-3.5 text-xs text-rc-text placeholder:text-rc-muted outline-none transition-colors focus:border-[#FF7A45] disabled:opacity-50"
+          className="h-10 min-w-0 flex-1 rounded-rc-md border border-rc-border bg-rc-bg px-3.5 text-xs text-rc-text placeholder:text-rc-muted outline-none transition-colors focus:border-rc-accent-start disabled:opacity-50"
         />
         <Button
           type="submit"

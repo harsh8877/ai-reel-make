@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <div className="min-h-screen bg-rc-bg text-rc-text">
       <AppHeader />
       <main className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-        <div className="flex items-start gap-3 rounded-[16px] border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-200">
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
             <strong>DRAFT — NEEDS LEGAL REVIEW:</strong> This Privacy Policy is a working draft

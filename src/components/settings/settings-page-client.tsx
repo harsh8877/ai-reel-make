@@ -312,9 +312,9 @@ function SettingsWorkspace() {
   if (loadState === "loading") {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-24 w-full rounded-[20px]" />
+        <Skeleton className="h-24 w-full rounded-rc-lg" />
         <Skeleton className="h-12 w-full max-w-xl rounded-[14px]" />
-        <Skeleton className="h-72 w-full rounded-[20px]" />
+        <Skeleton className="h-72 w-full rounded-rc-lg" />
       </div>
     );
   }
@@ -360,7 +360,7 @@ function SettingsWorkspace() {
               className={cn(
                 "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]",
                 profile.plan === "pro"
-                  ? "border-[#FF7A45]/45 bg-rc-gradient text-white"
+                  ? "border-rc-accent-start/45 bg-rc-gradient text-white"
                   : "border-white/15 bg-rc-raised text-rc-muted"
               )}
             >
@@ -379,7 +379,7 @@ function SettingsWorkspace() {
               <Button
                 size="sm"
                 variant="secondary"
-                leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />}
+                leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />}
               >
                 Admin Panel
               </Button>
@@ -433,7 +433,7 @@ function SettingsWorkspace() {
           {/* Profile Card */}
           <Card padding="lg" className="space-y-5">
             <div className="flex items-center gap-2.5">
-              <UserIcon className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+              <UserIcon className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
               <h2 className="font-heading text-lg font-semibold text-rc-text">Profile</h2>
             </div>
 
@@ -448,25 +448,25 @@ function SettingsWorkspace() {
                   maxLength={80}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
+                  className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <span className="text-xs font-medium text-rc-muted">Email</span>
-                <p className="rounded-[12px] border border-rc-border bg-rc-bg/50 px-3 py-2.5 text-sm text-rc-muted">
+                <p className="rounded-rc-md border border-rc-border bg-rc-bg/50 px-3 py-2.5 text-sm text-rc-muted">
                   {profile.email}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-[12px] border border-rc-border bg-rc-bg/50 p-3">
+                <div className="rounded-rc-md border border-rc-border bg-rc-bg/50 p-3">
                   <p className="text-rc-muted">Member since</p>
                   <p className="mt-1 font-medium text-rc-text">
                     {new Date(profile.createdAt).toLocaleDateString()}
                   </p>
                 </div>
-                <div className="rounded-[12px] border border-rc-border bg-rc-bg/50 p-3">
+                <div className="rounded-rc-md border border-rc-border bg-rc-bg/50 p-3">
                   <p className="text-rc-muted">Credits reset</p>
                   <p className="mt-1 font-medium text-rc-text">
                     {new Date(profile.creditsResetAt).toLocaleDateString()}
@@ -489,7 +489,7 @@ function SettingsWorkspace() {
           <Card padding="lg" className="space-y-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <HardDrive className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+                <HardDrive className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
                 <h2 className="font-heading text-lg font-semibold text-rc-text">
                   Storage Usage
                 </h2>
@@ -509,7 +509,7 @@ function SettingsWorkspace() {
             />
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div className="rounded-[12px] border border-rc-border bg-rc-bg/60 p-3">
+              <div className="rounded-rc-md border border-rc-border bg-rc-bg/60 p-3">
                 <p className="text-[11px] text-rc-muted">Projects &amp; Source</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-rc-text">
                   {formatFileSize(storage.projectsBytes)}
@@ -518,14 +518,14 @@ function SettingsWorkspace() {
                   {storage.projectCount} projects · {storage.clipCount} clips
                 </p>
               </div>
-              <div className="rounded-[12px] border border-rc-border bg-rc-bg/60 p-3">
+              <div className="rounded-rc-md border border-rc-border bg-rc-bg/60 p-3">
                 <p className="text-[11px] text-rc-muted">Editor Assets</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-rc-text">
                   {formatFileSize(storage.assetsBytes)}
                 </p>
                 <p className="text-[10px] text-rc-muted">{storage.assetCount} files</p>
               </div>
-              <div className="rounded-[12px] border border-rc-border bg-rc-bg/60 p-3">
+              <div className="rounded-rc-md border border-rc-border bg-rc-bg/60 p-3">
                 <p className="text-[11px] text-rc-muted">AI Library (7d)</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-rc-text">
                   {formatFileSize(storage.generationsBytes)}
@@ -590,7 +590,7 @@ function SettingsWorkspace() {
                 value={projectSearch}
                 onChange={(e) => setProjectSearch(e.target.value)}
                 placeholder="Search projects…"
-                className="h-9 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 pl-9 pr-3 text-xs text-rc-text placeholder:text-rc-muted/60 rc-focus-ring"
+                className="h-9 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 pl-9 pr-3 text-xs text-rc-text placeholder:text-rc-muted/60 rc-focus-ring"
               />
             </div>
           </div>
@@ -607,7 +607,7 @@ function SettingsWorkspace() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-xs">
+              <table className="w-full min-w-160 text-left text-xs">
                 <thead>
                   <tr className="border-b border-rc-border text-[11px] uppercase tracking-[0.06em] text-rc-muted">
                     <th className="py-2.5 pr-4 font-medium">Project</th>
@@ -620,7 +620,7 @@ function SettingsWorkspace() {
                 </thead>
                 <tbody className="divide-y divide-rc-border">
                   {filteredProjects.map((proj) => (
-                    <tr key={proj._id} className="hover:bg-white/[0.02]">
+                    <tr key={proj._id} className="hover:bg-white/2">
                       <td className="py-3 pr-4">
                         <p className="font-medium text-rc-text">{proj.title}</p>
                         <p className="truncate font-mono text-[10px] text-rc-muted">
@@ -676,7 +676,7 @@ function SettingsWorkspace() {
           {/* Credit summary */}
           <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#FF7A45]/15 text-[#FF7A45]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-rc-md bg-rc-accent-start/15 text-rc-accent-start">
                 <Coins className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
@@ -699,7 +699,7 @@ function SettingsWorkspace() {
           </Card>
 
           {!plansData.razorpay.configured && (
-            <div className="flex items-start gap-3 rounded-[16px] border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-200">
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <p>
                 Razorpay test keys (<code className="font-mono">RAZORPAY_KEY_ID</code>,{" "}
@@ -723,7 +723,7 @@ function SettingsWorkspace() {
                   padding="lg"
                   className={cn(
                     "flex flex-col justify-between gap-6",
-                    isPro && "border-[#FF7A45]/45 shadow-[var(--shadow-rc-glow)]"
+                    isPro && "border-rc-accent-start/45 shadow-rc-glow"
                   )}
                 >
                   <div className="space-y-4">
@@ -805,7 +805,7 @@ function SettingsWorkspace() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-xs">
+              <table className="w-full min-w-170 text-left text-xs">
                 <thead>
                   <tr className="border-b border-rc-border text-[11px] uppercase tracking-[0.06em] text-rc-muted">
                     <th className="py-2.5 pr-4 font-medium">Order / Payment ID</th>
@@ -818,7 +818,7 @@ function SettingsWorkspace() {
                 </thead>
                 <tbody className="divide-y divide-rc-border">
                   {history.map((order) => (
-                    <tr key={order._id} className="hover:bg-white/[0.02]">
+                    <tr key={order._id} className="hover:bg-white/2">
                       <td className="py-3 pr-4 font-mono text-[11px]">
                         <p className="text-rc-text">{order.razorpayOrderId}</p>
                         {order.razorpayPaymentId && (
@@ -925,7 +925,7 @@ function SettingsWorkspace() {
             value={deleteConfirmText}
             onChange={(e) => setDeleteConfirmText(e.target.value)}
             placeholder="DELETE"
-            className="h-10 w-full rounded-[12px] border border-rc-danger/40 bg-rc-bg px-3 font-mono text-sm text-rc-text rc-focus-ring"
+            className="h-10 w-full rounded-rc-md border border-rc-danger/40 bg-rc-bg px-3 font-mono text-sm text-rc-text rc-focus-ring"
           />
         </div>
       </Modal>

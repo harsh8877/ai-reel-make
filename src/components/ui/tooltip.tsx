@@ -91,11 +91,11 @@ export function Tooltip({
             exit={{ opacity: 0, scale: 0.94, ...initialOffset[placement] }}
             transition={{ duration: 0.14, ease: "easeOut" }}
             className={cn(
-              "pointer-events-none absolute z-50 flex items-center gap-1.5 whitespace-nowrap rounded-[12px] border border-white/12 bg-[#1C1C26]/95 px-3 py-1.5 text-xs font-medium text-rc-text shadow-[var(--shadow-rc-md)] backdrop-blur-md",
+              "pointer-events-none absolute z-50 flex items-center gap-1.5 whitespace-nowrap rounded-rc-md border border-white/12 bg-rc-raised/95 px-3 py-1.5 text-xs font-medium text-rc-text shadow-rc-md backdrop-blur-md",
               placementClasses[placement]
             )}
           >
-            {isLoading && <Loader2 className="h-3 w-3 animate-spin text-[#FF7A45]" aria-hidden="true" />}
+            {isLoading && <Loader2 className="h-3 w-3 animate-spin text-rc-accent-start" aria-hidden="true" />}
             {content}
           </motion.span>
         )}

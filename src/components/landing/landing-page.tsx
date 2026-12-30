@@ -30,11 +30,11 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Drop in a podcast, keynote, interview, or walkthrough. MP4, MOV, and WebM recordings load right into your workspace.",
     icon: Upload,
-    accent: "from-[#FF7A45]/25 to-transparent",
+    accent: "from-rc-accent-start/25 to-transparent",
     visual: (
-      <div className="mt-5 flex h-24 items-center justify-center rounded-[12px] border border-dashed border-white/15 bg-rc-bg/70 p-4">
+      <div className="mt-5 flex h-24 items-center justify-center rounded-rc-md border border-dashed border-white/15 bg-rc-bg/70 p-4">
         <div className="flex w-full items-center gap-3 rounded-[10px] border border-white/10 bg-rc-raised px-3 py-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-rc-gradient text-white">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rc-gradient text-white">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -53,16 +53,16 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "ReelCraft structures standout moments into vertical clips with speaker-centered framing guides built for phone screens.",
     icon: Crop,
-    accent: "from-[#FF3D77]/25 to-transparent",
+    accent: "from-rc-accent-end/25 to-transparent",
     visual: (
-      <div className="mt-5 flex h-24 items-center justify-center gap-3 rounded-[12px] border border-rc-border bg-rc-bg/70 p-4">
+      <div className="mt-5 flex h-24 items-center justify-center gap-3 rounded-rc-md border border-rc-border bg-rc-bg/70 p-4">
         {/* 16:9 source */}
-        <div className="flex h-12 w-20 items-center justify-center rounded-[8px] border border-white/15 bg-rc-surface">
+        <div className="flex h-12 w-20 items-center justify-center rounded-lg border border-white/15 bg-rc-surface">
           <span className="font-mono text-[9px] text-rc-muted">16:9</span>
         </div>
-        <ArrowRight className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+        <ArrowRight className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
         {/* 9:16 output */}
-        <div className="relative flex h-16 w-10 items-center justify-center rounded-[8px] border border-[#FF7A45]/60 bg-rc-gradient/20 shadow-[0_0_16px_rgba(255,61,119,0.2)]">
+        <div className="relative flex h-16 w-10 items-center justify-center rounded-lg border border-rc-accent-start/60 bg-rc-gradient/20 shadow-[0_0_16px_rgba(255,61,119,0.2)]">
           <span className="font-mono text-[9px] font-semibold text-white">9:16</span>
         </div>
       </div>
@@ -74,17 +74,17 @@ const HOW_IT_WORKS_STEPS = [
     description:
       "Fine-tune word-synced caption styles, nudge framing zoom, balance audio levels, and export crisp vertical clips.",
     icon: Wand2,
-    accent: "from-[#FF7A45]/20 via-[#FF3D77]/20 to-transparent",
+    accent: "from-rc-accent-start/20 via-rc-accent-end/20 to-transparent",
     visual: (
-      <div className="mt-5 flex h-24 flex-col justify-center gap-2 rounded-[12px] border border-rc-border bg-rc-bg/70 p-4">
+      <div className="mt-5 flex h-24 flex-col justify-center gap-2 rounded-rc-md border border-rc-border bg-rc-bg/70 p-4">
         <div className="flex items-center justify-center gap-1.5">
-          <span className="rounded-[6px] bg-white/15 px-2 py-0.5 font-heading text-[11px] font-semibold text-white">
+          <span className="rounded-md bg-white/15 px-2 py-0.5 font-heading text-[11px] font-semibold text-white">
             Sharp
           </span>
-          <span className="rounded-[6px] bg-rc-gradient px-2 py-0.5 font-heading text-[11px] font-bold text-white">
+          <span className="rounded-md bg-rc-gradient px-2 py-0.5 font-heading text-[11px] font-bold text-white">
             hooks
           </span>
-          <span className="rounded-[6px] bg-white/15 px-2 py-0.5 font-heading text-[11px] font-semibold text-white">
+          <span className="rounded-md bg-white/15 px-2 py-0.5 font-heading text-[11px] font-semibold text-white">
             stay.
           </span>
         </div>
@@ -115,19 +115,19 @@ export function LandingPage() {
           {/* Subtle gradient glow behind hero */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-0 h-[560px] w-[960px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,69,0.22)_0%,rgba(255,61,119,0.16)_38%,transparent_70%)] blur-[60px]"
+            className="pointer-events-none absolute left-1/2 top-0 h-140 w-240 -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,69,0.22)_0%,rgba(255,61,119,0.16)_38%,transparent_70%)] blur-[60px]"
           />
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-35" />
 
           <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10 lg:px-8 lg:py-24">
             {/* Hero Copy */}
             <Reveal className="space-y-6 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised/90 px-3.5 py-1.5 text-xs font-medium text-rc-text shadow-[var(--shadow-rc-sm)]">
-                <Sparkles className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised/90 px-3.5 py-1.5 text-xs font-medium text-rc-text shadow-rc-sm">
+                <Sparkles className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
                 <span>Short-form studio for long-form creators</span>
               </div>
 
-              <h1 className="font-heading text-[36px] font-bold leading-[1.06] tracking-[-0.035em] text-rc-text sm:text-5xl lg:text-[64px]">
+              <h1 className="font-heading text-4xl font-bold leading-[1.06] tracking-[-0.035em] text-rc-text sm:text-5xl lg:text-[64px]">
                 One long video.
                 <br />
                 Crisp <span className="text-rc-gradient">9:16 reels</span> ready to edit.
@@ -138,7 +138,7 @@ export function LandingPage() {
               </p>
 
               <div className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center lg:justify-start">
-                <Link href="/upload" className="w-full sm:w-auto rounded-[12px] rc-focus-ring">
+                <Link href="/upload" className="w-full sm:w-auto rounded-rc-md rc-focus-ring">
                   <Button
                     size="lg"
                     variant="primary"
@@ -148,7 +148,7 @@ export function LandingPage() {
                     Upload a video
                   </Button>
                 </Link>
-                <a href="#how-it-works" className="w-full sm:w-auto rounded-[12px] rc-focus-ring">
+                <a href="#how-it-works" className="w-full sm:w-auto rounded-rc-md rc-focus-ring">
                   <Button
                     size="lg"
                     variant="secondary"
@@ -163,11 +163,11 @@ export function LandingPage() {
               {/* Clean technical pills (no fake counts/testimonials) */}
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-3 text-xs text-rc-muted lg:justify-start">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF7A45]" aria-hidden="true" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-rc-accent-start" aria-hidden="true" />
                   1080 × 1920 vertical canvas
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF3D77]" aria-hidden="true" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-rc-accent-end" aria-hidden="true" />
                   MP4 · MOV · WebM
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -211,11 +211,11 @@ export function LandingPage() {
                       >
                         <div
                           aria-hidden="true"
-                          className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-60 transition-opacity group-hover:opacity-90 ${item.accent}`}
+                          className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-linear-to-b opacity-60 transition-opacity group-hover:opacity-90 ${item.accent}`}
                         />
                         <div className="relative z-10 space-y-4">
                           <div className="flex items-center justify-between">
-                            <span className="inline-flex h-10 w-10 items-center justify-center rounded-[12px] border border-white/12 bg-rc-raised text-[#FF8866] shadow-[var(--shadow-rc-sm)]">
+                            <span className="inline-flex h-10 w-10 items-center justify-center rounded-rc-md border border-white/12 bg-rc-raised text-[#FF8866] shadow-rc-sm">
                               <Icon className="h-4 w-4" aria-hidden="true" />
                             </span>
                             <span className="font-mono text-xs font-semibold tabular-nums text-rc-muted">
@@ -260,7 +260,7 @@ export function LandingPage() {
                 <HoverLift>
                   <Card className="group flex h-full flex-col justify-between gap-6 transition-colors duration-200 hover:border-white/15 hover:bg-rc-raised">
                     <div className="space-y-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-[#FF7A45]">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-accent-start">
                         <Crop className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <h3 className="font-heading text-xl font-semibold text-rc-text">
@@ -273,12 +273,12 @@ export function LandingPage() {
 
                     {/* CSS framing diagram */}
                     <div className="relative overflow-hidden rounded-[14px] border border-rc-border bg-rc-bg p-5">
-                      <div className="mx-auto flex h-32 max-w-md items-center justify-center rounded-[10px] border border-white/10 bg-[#14141B] relative overflow-hidden">
+                      <div className="mx-auto flex h-32 max-w-md items-center justify-center rounded-[10px] border border-white/10 bg-rc-surface relative overflow-hidden">
                         <div className="absolute inset-0 rc-grid-backdrop opacity-50" />
-                        <div className="relative z-10 flex h-full w-20 flex-col items-center justify-center border-x-2 border-[#FF7A45] bg-[#FF7A45]/10">
+                        <div className="relative z-10 flex h-full w-20 flex-col items-center justify-center border-x-2 border-rc-accent-start bg-rc-accent-start/10">
                           <div className="h-7 w-7 rounded-full bg-white/30" />
-                          <div className="mt-1 h-8 w-12 rounded-t-[20px] bg-white/20" />
-                          <span className="absolute top-1.5 rounded bg-[#FF7A45] px-1.5 py-0.5 font-mono text-[8px] font-bold text-[#0B0B0F]">
+                          <div className="mt-1 h-8 w-12 rounded-t-rc-lg bg-white/20" />
+                          <span className="absolute top-1.5 rounded bg-rc-accent-start px-1.5 py-0.5 font-mono text-[8px] font-bold text-rc-bg">
                             9:16
                           </span>
                         </div>
@@ -296,7 +296,7 @@ export function LandingPage() {
                 <HoverLift>
                   <Card className="group flex h-full flex-col justify-between gap-6 transition-colors duration-200 hover:border-white/15 hover:bg-rc-raised">
                     <div className="space-y-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-[#FF3D77]">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-accent-end">
                         <Layers className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <h3 className="font-heading text-xl font-semibold text-rc-text">
@@ -309,7 +309,7 @@ export function LandingPage() {
 
                     <div className="flex h-32 items-center justify-center rounded-[14px] border border-rc-border bg-rc-bg p-4">
                       <div className="relative h-24 w-14 rounded-[10px] border border-white/20 bg-rc-surface">
-                        <div className="absolute inset-x-1.5 bottom-5 top-3 rounded-[4px] border border-dashed border-rc-success/60 bg-rc-success/10" />
+                        <div className="absolute inset-x-1.5 bottom-5 top-3 rounded-sm border border-dashed border-rc-success/60 bg-rc-success/10" />
                         <div className="absolute bottom-1.5 left-1.5 right-4 h-1.5 rounded-full bg-white/20" />
                         <div className="absolute bottom-3 right-1 flex flex-col gap-1">
                           <span className="h-2 w-2 rounded-full bg-white/25" />
@@ -326,7 +326,7 @@ export function LandingPage() {
                 <HoverLift>
                   <Card className="flex h-full flex-col justify-between gap-6 transition-colors duration-200 hover:border-white/15 hover:bg-rc-raised">
                     <div className="space-y-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-[#FF7A45]">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-accent-start">
                         <Scissors className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <h3 className="font-heading text-lg font-semibold text-rc-text">
@@ -337,14 +337,14 @@ export function LandingPage() {
                       </p>
                     </div>
 
-                    <div className="flex gap-1.5 rounded-[12px] border border-rc-border bg-rc-bg p-3">
+                    <div className="flex gap-1.5 rounded-rc-md border border-rc-border bg-rc-bg p-3">
                       {TIMELINE_CUTS.map((seg, i) => (
                         <div
                           key={i}
-                          className={`h-8 rounded-[6px] ${seg.w} ${
+                          className={`h-8 rounded-md ${seg.w} ${
                             seg.active
                               ? "bg-rc-gradient shadow-[0_0_12px_rgba(255,61,119,0.25)]"
-                              : "bg-white/[0.08]"
+                              : "bg-white/8"
                           }`}
                         />
                       ))}
@@ -358,7 +358,7 @@ export function LandingPage() {
                 <HoverLift>
                   <Card className="flex h-full flex-col justify-between gap-6 transition-colors duration-200 hover:border-white/15 hover:bg-rc-raised">
                     <div className="space-y-3">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-[#FF3D77]">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-accent-end">
                         <Captions className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <h3 className="font-heading text-lg font-semibold text-rc-text">
@@ -393,7 +393,7 @@ export function LandingPage() {
                   <Card className="flex h-full flex-col justify-between gap-6 transition-colors duration-200 hover:border-white/15 hover:bg-rc-raised">
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-[#FF7A45]">
+                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-accent-start">
                           <Keyboard className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/10 bg-rc-bg text-rc-success">
@@ -409,13 +409,13 @@ export function LandingPage() {
                     </div>
 
                     <div className="flex items-center gap-2 font-mono text-[11px] text-rc-text">
-                      <kbd className="rounded-[8px] border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
+                      <kbd className="rounded-lg border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
                         Space
                       </kbd>
-                      <kbd className="rounded-[8px] border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
+                      <kbd className="rounded-lg border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
                         ← →
                       </kbd>
-                      <kbd className="rounded-[8px] border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
+                      <kbd className="rounded-lg border border-white/15 bg-rc-bg px-2.5 py-1 shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)]">
                         Esc
                       </kbd>
                     </div>
@@ -471,10 +471,10 @@ export function LandingPage() {
         {/* BOTTOM CTA */}
         <section className="px-4 pb-20 sm:px-6 lg:px-8">
           <Reveal className="mx-auto max-w-7xl">
-            <div className="relative overflow-hidden rounded-[20px] border border-white/10 bg-rc-surface px-6 py-12 text-center shadow-[var(--shadow-rc-lg)] sm:px-12 sm:py-16">
+            <div className="relative overflow-hidden rounded-rc-lg border border-white/10 bg-rc-surface px-6 py-12 text-center shadow-rc-lg sm:px-12 sm:py-16">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-rc-gradient opacity-20 blur-[90px]"
+                className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-130 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rc-gradient opacity-20 blur-[90px]"
               />
               <div className="relative z-10 mx-auto max-w-2xl space-y-5">
                 <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-4xl">
@@ -484,7 +484,7 @@ export function LandingPage() {
                   Load a local video file to test the upload pipeline, or explore your generated reels and the component styleguide.
                 </p>
                 <div className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center">
-                  <Link href="/upload" className="rounded-[12px] rc-focus-ring">
+                  <Link href="/upload" className="rounded-rc-md rc-focus-ring">
                     <Button
                       size="lg"
                       variant="primary"
@@ -494,7 +494,7 @@ export function LandingPage() {
                       Upload a video
                     </Button>
                   </Link>
-                  <Link href="/projects" className="rounded-[12px] rc-focus-ring">
+                  <Link href="/projects" className="rounded-rc-md rc-focus-ring">
                     <Button
                       size="lg"
                       variant="secondary"

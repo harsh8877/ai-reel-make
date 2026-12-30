@@ -160,7 +160,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
       <div className="space-y-3 rounded-[14px] border border-rc-border bg-rc-bg/65 p-3.5">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
-            <ScanFace className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+            <ScanFace className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
             Reframe & Crop
           </span>
           <span className="font-mono text-[10px] text-rc-muted">
@@ -173,9 +173,9 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
             type="button"
             onClick={() => updateCrop({ mode: "auto-face" })}
             className={cn(
-              "rounded-[8px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
+              "rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
               crop.mode === "auto-face"
-                ? "border-[#FF7A45]/70 bg-[#FF7A45]/12 text-white"
+                ? "border-rc-accent-start/70 bg-rc-accent-start/12 text-white"
                 : "border-rc-border bg-rc-surface text-rc-muted"
             )}
           >
@@ -185,9 +185,9 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
             type="button"
             onClick={() => updateCrop({ mode: "manual" })}
             className={cn(
-              "rounded-[8px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
+              "rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors rc-focus-ring",
               crop.mode === "manual"
-                ? "border-[#FF7A45]/70 bg-[#FF7A45]/12 text-white"
+                ? "border-rc-accent-start/70 bg-rc-accent-start/12 text-white"
                 : "border-rc-border bg-rc-surface text-rc-muted"
             )}
           >
@@ -290,7 +290,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
         />
 
         {filteredEffects.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
             No matching effects.
           </div>
         ) : (
@@ -317,7 +317,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                     onClick={() => void toggleFav("effects", def.type)}
                     className={cn(
                       "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors rc-focus-ring",
-                      isFav ? "text-[#FF3D77]" : "text-rc-muted hover:text-white"
+                      isFav ? "text-rc-accent-end" : "text-rc-muted hover:text-white"
                     )}
                   >
                     <Heart className={cn("h-3 w-3", isFav && "fill-current")} aria-hidden="true" />
@@ -388,7 +388,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
         </div>
 
         {doc.effects.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-5 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-5 text-center text-xs text-rc-muted">
             No effects added yet. Choose one above or drag blocks on the timeline.
           </div>
         ) : (
@@ -401,7 +401,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
               return (
                 <div
                   key={fx.id}
-                  className="space-y-3 rounded-[12px] border border-rc-border bg-rc-bg/70 p-3"
+                  className="space-y-3 rounded-rc-md border border-rc-border bg-rc-bg/70 p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-rc-text">
@@ -416,7 +416,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                       type="button"
                       aria-label={`Remove ${def.label}`}
                       onClick={() => removeEffect(fx.id)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-rc-muted hover:bg-rc-danger/15 hover:text-rc-danger rc-focus-ring"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-rc-muted hover:bg-rc-danger/15 hover:text-rc-danger rc-focus-ring"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -432,7 +432,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                         type="number"
                         value={fx.from}
                         onChange={(e) => updateEffect(fx.id, { from: Number(e.target.value) })}
-                        className="w-full rounded-[8px] border border-white/[0.08] bg-rc-surface px-2.5 py-1.5 font-mono text-xs tabular-nums text-rc-text outline-none focus:border-[#FF7A45]"
+                        className="w-full rounded-lg border border-white/8 bg-rc-surface px-2.5 py-1.5 font-mono text-xs tabular-nums text-rc-text outline-none focus:border-rc-accent-start"
                       />
                     </label>
                     <label className="space-y-1">
@@ -443,7 +443,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                         type="number"
                         value={fx.to}
                         onChange={(e) => updateEffect(fx.id, { to: Number(e.target.value) })}
-                        className="w-full rounded-[8px] border border-white/[0.08] bg-rc-surface px-2.5 py-1.5 font-mono text-xs tabular-nums text-rc-text outline-none focus:border-[#FF7A45]"
+                        className="w-full rounded-lg border border-white/8 bg-rc-surface px-2.5 py-1.5 font-mono text-xs tabular-nums text-rc-text outline-none focus:border-rc-accent-start"
                       />
                     </label>
                   </div>
@@ -515,7 +515,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                             onChange={(e) =>
                               updateEffect(fx.id, { params: { [param.key]: e.target.value } })
                             }
-                            className="h-9 w-full rounded-[8px] border border-white/[0.08] bg-rc-surface px-2.5 text-xs text-rc-text outline-none focus:border-[#FF7A45]"
+                            className="h-9 w-full rounded-lg border border-white/8 bg-rc-surface px-2.5 text-xs text-rc-text outline-none focus:border-rc-accent-start"
                           />
                         </label>
                       );
@@ -525,7 +525,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
                     return (
                       <div key={param.key} className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-medium text-rc-muted">{param.label}</span>
-                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-[8px] border border-white/[0.08] bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/8 bg-rc-surface px-2 py-1 font-mono text-[11px] text-rc-text">
                           <input
                             type="color"
                             value={colorVal}

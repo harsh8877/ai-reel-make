@@ -79,7 +79,7 @@ export function Tabs({
       className={cn(
         "inline-flex flex-wrap items-center gap-1",
         variant === "pill" &&
-          "rounded-[12px] border border-rc-border bg-rc-surface p-1 shadow-[var(--shadow-rc-sm)]",
+          "rounded-rc-md border border-rc-border bg-rc-surface p-1 shadow-rc-sm",
         variant === "underline" && "border-b border-rc-border gap-2",
         disabled && "opacity-45 pointer-events-none",
         className
@@ -125,10 +125,10 @@ export function Tabs({
                 : "text-rc-muted hover:text-rc-text",
               isForcedHover && !isActive && (
                 variant === "pill"
-                  ? "bg-white/[0.06] text-rc-text"
-                  : "text-rc-text bg-white/[0.03] rounded-t-[10px]"
+                  ? "bg-white/6 text-rc-text"
+                  : "text-rc-text bg-white/3 rounded-t-[10px]"
               ),
-              !isActive && !itemDisabled && variant === "pill" && "hover:bg-white/[0.05]",
+              !isActive && !itemDisabled && variant === "pill" && "hover:bg-white/5",
               itemDisabled && "cursor-not-allowed opacity-45",
               itemLoading && "cursor-wait opacity-80"
             )}
@@ -137,20 +137,20 @@ export function Tabs({
               <motion.span
                 layoutId={indicatorId}
                 transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                className="absolute inset-0 rounded-[10px] border border-white/12 bg-rc-raised shadow-[var(--shadow-rc-sm)]"
+                className="absolute inset-0 rounded-[10px] border border-white/12 bg-rc-raised shadow-rc-sm"
               />
             )}
             {isActive && variant === "underline" && (
               <motion.span
                 layoutId={indicatorId}
                 transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                className="absolute inset-x-0 -bottom-[1px] h-[2px] rounded-full bg-rc-gradient"
+                className="absolute inset-x-0 -bottom-[1px] h-0.5 rounded-full bg-rc-gradient"
               />
             )}
 
             <span className="relative z-10 inline-flex items-center gap-2">
               {itemLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
               ) : (
                 item.icon && <span className="inline-flex shrink-0 items-center">{item.icon}</span>
               )}
@@ -160,8 +160,8 @@ export function Tabs({
                   className={cn(
                     "rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums",
                     isActive
-                      ? "bg-[#FF3D77]/20 text-[#FF8866]"
-                      : "bg-white/[0.06] text-rc-muted"
+                      ? "bg-rc-accent-end/20 text-[#FF8866]"
+                      : "bg-white/6 text-rc-muted"
                   )}
                 >
                   {item.badge}

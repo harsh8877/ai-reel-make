@@ -31,7 +31,7 @@ export function AuthGate({
     return (
       <div className="flex min-h-[60vh] items-center justify-center p-6">
         <div className="flex items-center gap-3 rounded-full border border-rc-border bg-rc-surface px-5 py-2.5 text-sm text-rc-muted">
-          <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />
+          <Loader2 className="h-4 w-4 animate-spin text-rc-accent-start" aria-hidden="true" />
           <span>Checking session…</span>
         </div>
       </div>
@@ -42,7 +42,7 @@ export function AuthGate({
     return (
       <div className="mx-auto flex min-h-[68vh] max-w-md items-center justify-center px-4 py-12">
         <Card padding="lg" className="w-full space-y-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] bg-rc-gradient text-white shadow-[var(--shadow-rc-glow)]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] bg-rc-gradient text-white shadow-rc-glow">
             <Sparkles className="h-6 w-6" aria-hidden="true" />
           </div>
 
@@ -54,7 +54,7 @@ export function AuthGate({
           </div>
 
           {!configured && (
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-rc-warning/35 bg-rc-warning/10 p-3 text-left text-xs text-rc-warning">
+            <div className="flex items-start gap-2.5 rounded-rc-md border border-rc-warning/35 bg-rc-warning/10 p-3 text-left text-xs text-rc-warning">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 Firebase is not configured yet. Copy <code>.env.example</code> to{" "}
@@ -64,7 +64,7 @@ export function AuthGate({
           )}
 
           {error && configured && (
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-rc-danger/35 bg-rc-danger/10 p-3 text-left text-xs text-rc-danger">
+            <div className="flex items-start gap-2.5 rounded-rc-md border border-rc-danger/35 bg-rc-danger/10 p-3 text-left text-xs text-rc-danger">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>

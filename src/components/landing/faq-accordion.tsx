@@ -32,9 +32,9 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: "privacy",
-    question: "What happens to the video file I pick in this preview?",
+    question: "How are my uploaded videos stored and protected?",
     answer:
-      "In this frontend build, selected videos stay entirely in your browser memory via an object URL—nothing is uploaded to an external server.",
+      "Uploaded videos stream directly to private Cloudflare R2 storage using short-lived presigned URLs and are accessible only by your authenticated account. Exports and generated media expire automatically after 7 days, and you can delete all data anytime from /settings.",
   },
   {
     id: "reduced-motion",
@@ -55,14 +55,14 @@ export function FaqAccordion() {
   const [openId, setOpenId] = React.useState<string | null>(FAQ_ITEMS[0]?.id ?? null);
 
   return (
-    <div className="divide-y divide-rc-border overflow-hidden rounded-[20px] border border-rc-border bg-rc-surface shadow-[var(--shadow-rc-sm)]">
+    <div className="divide-y divide-rc-border overflow-hidden rounded-rc-lg border border-rc-border bg-rc-surface shadow-rc-sm">
       {FAQ_ITEMS.map((item) => {
         const isOpen = openId === item.id;
         const panelId = `faq-panel-${item.id}`;
         const buttonId = `faq-trigger-${item.id}`;
 
         return (
-          <div key={item.id} className="transition-colors hover:bg-white/[0.015]">
+          <div key={item.id} className="transition-colors hover:bg-white/1.5">
             <h3>
               <button
                 id={buttonId}
@@ -72,7 +72,7 @@ export function FaqAccordion() {
                 onClick={() => setOpenId((prev) => (prev === item.id ? null : item.id))}
                 className="flex w-full items-center justify-between gap-4 px-5 py-5 text-left transition-colors sm:px-6 rc-focus-ring"
               >
-                <span className="font-heading text-[16px] font-semibold tracking-[-0.015em] text-rc-text sm:text-lg">
+                <span className="font-heading text-base font-semibold tracking-[-0.015em] text-rc-text sm:text-lg">
                   {item.question}
                 </span>
                 <motion.span
@@ -80,7 +80,7 @@ export function FaqAccordion() {
                   transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: "easeOut" }}
                   className={cn(
                     "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rc-border bg-rc-raised text-rc-muted transition-colors",
-                    isOpen && "border-[#FF7A45]/45 text-[#FF8866]"
+                    isOpen && "border-rc-accent-start/45 text-[#FF8866]"
                   )}
                 >
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />

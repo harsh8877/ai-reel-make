@@ -28,7 +28,7 @@ const PRESETS: SubtitlePreset[] = [
     fontMeta: "Space Grotesk · 700",
     pacingMeta: "420 ms / word",
     contrastMeta: "High (dark scrim)",
-    backdrop: "from-[#FF7A45]/25 via-[#1C1C26] to-[#0B0B0F]",
+    backdrop: "from-rc-accent-start/25 via-rc-raised to-rc-bg",
     words: ["Great", "hooks", "create", "curiosity", "in", "one", "beat."],
     accentWords: [1, 3],
   },
@@ -39,7 +39,7 @@ const PRESETS: SubtitlePreset[] = [
     fontMeta: "Space Grotesk · 800",
     pacingMeta: "360 ms / word",
     contrastMeta: "Maximum (solid pill)",
-    backdrop: "from-[#FF3D77]/25 via-[#161622] to-[#0B0B0F]",
+    backdrop: "from-rc-accent-end/25 via-[#161622] to-rc-bg",
     words: ["Cut", "every", "pause", "that", "slows", "the", "story."],
     accentWords: [2, 6],
   },
@@ -50,7 +50,7 @@ const PRESETS: SubtitlePreset[] = [
     fontMeta: "Inter · 500",
     pacingMeta: "520 ms / word",
     contrastMeta: "Balanced (glass bar)",
-    backdrop: "from-[#60A5FA]/20 via-[#14141B] to-[#0B0B0F]",
+    backdrop: "from-[#60A5FA]/20 via-rc-surface to-rc-bg",
     words: ["Clarity", "always", "outlasts", "noisy", "visual", "tricks."],
     accentWords: [0, 2],
   },
@@ -61,7 +61,7 @@ const PRESETS: SubtitlePreset[] = [
     fontMeta: "Space Grotesk · 600",
     pacingMeta: "460 ms / word",
     contrastMeta: "High (crisp white)",
-    backdrop: "from-[#FBBF24]/18 via-[#181824] to-[#0B0B0F]",
+    backdrop: "from-[#FBBF24]/18 via-[#181824] to-rc-bg",
     words: ["Frame", "the", "face", "high,", "keep", "text", "clear."],
     accentWords: [2, 6],
   },
@@ -72,7 +72,7 @@ const PRESETS: SubtitlePreset[] = [
     fontMeta: "Space Grotesk · 700",
     pacingMeta: "440 ms / word",
     contrastMeta: "Adaptive shadow",
-    backdrop: "from-[#A78BFA]/20 via-[#151520] to-[#0B0B0F]",
+    backdrop: "from-[#A78BFA]/20 via-[#151520] to-rc-bg",
     words: ["Record", "once,", "publish", "across", "every", "screen."],
     accentWords: [2, 5],
   },
@@ -157,7 +157,7 @@ export function SubtitleShowcase() {
         <Card
           padding="none"
           className={cn(
-            "relative flex min-h-[340px] flex-col justify-between overflow-hidden border border-white/10 bg-gradient-to-br p-6 sm:min-h-[380px] sm:p-10",
+            "relative flex min-h-85 flex-col justify-between overflow-hidden border border-white/10 bg-linear-to-br p-6 sm:min-h-95 sm:p-10",
             preset.backdrop
           )}
         >
@@ -165,18 +165,18 @@ export function SubtitleShowcase() {
 
           {/* Top caption chrome */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs text-rc-muted">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#0B0B0F]/70 px-3 py-1 backdrop-blur-md">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-bg/70 px-3 py-1 backdrop-blur-md">
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
                   isPlaying && !prefersReducedMotion
-                    ? "bg-[#FF3D77] animate-pulse"
+                    ? "bg-rc-accent-end animate-pulse"
                     : "bg-rc-muted"
                 )}
               />
               <span className="font-medium text-rc-text">{preset.name}</span>
             </span>
-            <span className="rounded-full border border-white/10 bg-[#0B0B0F]/70 px-3 py-1 font-mono text-[11px] tabular-nums backdrop-blur-md">
+            <span className="rounded-full border border-white/10 bg-rc-bg/70 px-3 py-1 font-mono text-[11px] tabular-nums backdrop-blur-md">
               Word {effectiveIndex + 1} / {preset.words.length}
             </span>
           </div>
@@ -193,9 +193,9 @@ export function SubtitleShowcase() {
                 className={cn(
                   "flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center",
                   preset.id === "editorial" &&
-                    "rounded-[16px] border border-white/12 bg-[#0B0B0F]/65 px-6 py-4 backdrop-blur-md",
+                    "rounded-2xl border border-white/12 bg-rc-bg/65 px-6 py-4 backdrop-blur-md",
                   preset.id === "kinetic" &&
-                    "rounded-[20px] border border-white/10 bg-[#0B0B0F]/55 px-6 py-5 backdrop-blur-md"
+                    "rounded-rc-lg border border-white/10 bg-rc-bg/55 px-6 py-5 backdrop-blur-md"
                 )}
               >
                 {preset.words.map((word, idx) => {
@@ -222,14 +222,14 @@ export function SubtitleShowcase() {
                         "relative inline-block transition-colors duration-150",
                         preset.id === "kinetic" && [
                           "rounded-[10px] px-2 py-0.5 font-heading text-2xl font-bold tracking-[-0.025em] sm:text-4xl",
-                          isCurrent && "bg-rc-gradient text-white shadow-[var(--shadow-rc-glow)]",
+                          isCurrent && "bg-rc-gradient text-white shadow-rc-glow",
                           !isCurrent && revealed && (isAccent ? "text-[#FF9566]" : "text-white"),
                           !revealed && "text-white/25",
                         ],
                         preset.id === "bold-pop" && [
                           "rounded-[10px] px-2.5 py-1 font-heading text-2xl font-extrabold uppercase tracking-[0.02em] sm:text-4xl",
-                          isCurrent && "bg-white text-[#0B0B0F] shadow-[0_8px_24px_rgba(255,255,255,0.2)]",
-                          !isCurrent && revealed && (isAccent ? "bg-[#FF3D77] text-white" : "text-white"),
+                          isCurrent && "bg-white text-rc-bg shadow-[0_8px_24px_rgba(255,255,255,0.2)]",
+                          !isCurrent && revealed && (isAccent ? "bg-rc-accent-end text-white" : "text-white"),
                           !revealed && "text-white/25",
                         ],
                         preset.id === "editorial" && [
@@ -251,7 +251,7 @@ export function SubtitleShowcase() {
                       {preset.id === "highlighter" && revealed && (isCurrent || isAccent) && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0.5 -z-10 h-3 rounded-sm bg-[#FF7A45]/45"
+                          className="absolute inset-x-0 bottom-0.5 -z-10 h-3 rounded-sm bg-rc-accent-start/45"
                         />
                       )}
                       {word}
@@ -306,7 +306,7 @@ export function SubtitleShowcase() {
             </div>
           </dl>
 
-          <p className="rounded-[12px] border border-rc-border bg-rc-bg/60 p-3 text-xs leading-relaxed text-rc-muted">
+          <p className="rounded-rc-md border border-rc-border bg-rc-bg/60 p-3 text-xs leading-relaxed text-rc-muted">
             {prefersReducedMotion
               ? "Reduced motion detected: words render statically with accent highlights."
               : "Every preset automatically respects vertical safe zones so captions clear app buttons."}

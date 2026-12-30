@@ -101,8 +101,8 @@ export const SPACING_SCALE = [
 ] as const;
 
 export const RADIUS_SCALE = [
-  { name: "md", value: "12px", className: "rounded-[12px]", usage: "Buttons, inputs, tooltips, inner controls" },
-  { name: "lg", value: "20px", className: "rounded-[20px]", usage: "Cards, modals, video preview frames" },
+  { name: "md", value: "12px", className: "rounded-rc-md", usage: "Buttons, inputs, tooltips, inner controls" },
+  { name: "lg", value: "20px", className: "rounded-rc-lg", usage: "Cards, modals, video preview frames" },
   { name: "full", value: "9999px", className: "rounded-full", usage: "Pills, avatars, slider thumbs, progress tracks" },
 ] as const;
 
@@ -159,7 +159,7 @@ export const TYPE_SCALE = [
     weight: "500",
     tracking: "0.005em",
     sample: "1080 × 1920 · 60 FPS · H.264 · 00:42",
-    className: "font-sans text-[13px] font-medium leading-[1.5] text-rc-muted",
+    className: "font-sans text-[13px] font-medium leading-normal text-rc-muted",
   },
   {
     role: "Overline",

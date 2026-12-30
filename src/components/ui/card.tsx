@@ -17,12 +17,12 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const variantStyles: Record<CardVariant, string> = {
-  default: "bg-rc-surface border border-rc-border shadow-[var(--shadow-rc-sm)]",
-  raised: "bg-rc-raised border border-white/[0.1] shadow-[var(--shadow-rc-md)]",
+  default: "bg-rc-surface border border-rc-border shadow-rc-sm",
+  raised: "bg-rc-raised border border-white/10 shadow-rc-md",
   interactive:
-    "bg-rc-surface border border-rc-border shadow-[var(--shadow-rc-sm)] transition-all duration-200 hover:bg-rc-raised hover:border-white/15 hover:shadow-[var(--shadow-rc-md)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] active:border-[#FF7A45]/40 cursor-pointer",
+    "bg-rc-surface border border-rc-border shadow-rc-sm transition-all duration-200 hover:bg-rc-raised hover:border-white/15 hover:shadow-rc-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] active:border-rc-accent-start/40 cursor-pointer",
   glass:
-    "bg-[#14141B]/75 backdrop-blur-xl border border-white/[0.1] shadow-[var(--shadow-rc-md)]",
+    "bg-rc-surface/75 backdrop-blur-xl border border-white/10 shadow-rc-md",
 };
 
 const paddingStyles: Record<NonNullable<CardProps["padding"]>, string> = {
@@ -56,13 +56,13 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
         aria-disabled={effectiveDisabled || undefined}
         data-state={visualState ?? (effectiveLoading ? "loading" : effectiveDisabled ? "disabled" : "default")}
         className={cn(
-          "relative overflow-hidden rounded-[20px]",
+          "relative overflow-hidden rounded-rc-lg",
           variantStyles[variant],
           paddingStyles[padding],
           visualState === "hover" &&
-            "bg-rc-raised border-white/15 shadow-[var(--shadow-rc-md)] -translate-y-0.5",
+            "bg-rc-raised border-white/15 shadow-rc-md -translate-y-0.5",
           visualState === "active" &&
-            "bg-rc-raised border-[#FF7A45]/55 shadow-[var(--shadow-rc-glow)] ring-1 ring-[#FF7A45]/30",
+            "bg-rc-raised border-rc-accent-start/55 shadow-rc-glow ring-1 ring-rc-accent-start/30",
           effectiveDisabled &&
             "opacity-45 pointer-events-none select-none grayscale-[30%] shadow-none",
           className
@@ -71,9 +71,9 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       >
         {children}
         {effectiveLoading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0B0B0F]/65 backdrop-blur-[2px]">
-            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised/95 px-4 py-2 text-xs font-medium text-rc-text shadow-[var(--shadow-rc-sm)]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-rc-bg/65 backdrop-blur-[2px]">
+            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised/95 px-4 py-2 text-xs font-medium text-rc-text shadow-rc-sm">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
               <span>Processing…</span>
             </div>
           </div>

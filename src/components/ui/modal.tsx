@@ -113,7 +113,7 @@ export function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              "relative z-10 w-full overflow-hidden rounded-[20px] border border-white/[0.1] bg-rc-surface shadow-[var(--shadow-rc-lg)] outline-none",
+              "relative z-10 w-full overflow-hidden rounded-rc-lg border border-white/10 bg-rc-surface shadow-rc-lg outline-none",
               sizeClasses[size],
               className
             )}
@@ -143,7 +143,7 @@ export function Modal({
                     onClick={onClose}
                     disabled={isLoading}
                     aria-label="Close modal"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-transparent text-rc-muted transition-colors hover:border-rc-border hover:bg-white/[0.06] hover:text-rc-text active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 rc-focus-ring"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-rc-md border border-transparent text-rc-muted transition-colors hover:border-rc-border hover:bg-white/6 hover:text-rc-text active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 rc-focus-ring"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -163,9 +163,9 @@ export function Modal({
 
             {/* Loading overlay */}
             {isLoading && (
-              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0B0B0F]/78 backdrop-blur-sm">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-rc-raised shadow-[var(--shadow-rc-glow)]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-rc-bg/78 backdrop-blur-sm">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-rc-raised shadow-rc-glow">
+                  <Loader2 className="h-5 w-5 animate-spin text-rc-accent-start" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-medium text-rc-text">{loadingLabel}</p>
               </div>

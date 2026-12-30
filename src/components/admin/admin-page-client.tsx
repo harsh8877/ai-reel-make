@@ -199,14 +199,14 @@ function AdminWorkspace() {
   if (status === "loading") {
     return (
       <div className="space-y-5">
-        <Skeleton className="h-20 w-full rounded-[20px]" />
+        <Skeleton className="h-20 w-full rounded-rc-lg" />
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Skeleton className="h-24 rounded-[16px]" />
-          <Skeleton className="h-24 rounded-[16px]" />
-          <Skeleton className="h-24 rounded-[16px]" />
-          <Skeleton className="h-24 rounded-[16px]" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
         </div>
-        <Skeleton className="h-80 w-full rounded-[20px]" />
+        <Skeleton className="h-80 w-full rounded-rc-lg" />
       </div>
     );
   }
@@ -242,7 +242,7 @@ function AdminWorkspace() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A45]/35 bg-[#FF7A45]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/35 bg-rc-accent-start/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
             Role-Protected Admin
           </span>
@@ -300,7 +300,7 @@ function AdminWorkspace() {
       {/* USERS */}
       {tab === "users" && (
         <Card padding="lg" className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
+          <table className="w-full min-w-175 text-left text-xs">
             <thead>
               <tr className="border-b border-rc-border text-[11px] uppercase tracking-[0.06em] text-rc-muted">
                 <th className="py-2.5 pr-4">User</th>
@@ -312,7 +312,7 @@ function AdminWorkspace() {
             </thead>
             <tbody className="divide-y divide-rc-border">
               {users.map((u) => (
-                <tr key={u._id} className="hover:bg-white/[0.02]">
+                <tr key={u._id} className="hover:bg-white/2">
                   <td className="py-3 pr-4">
                     <p className="font-medium text-rc-text">{u.displayName || "—"}</p>
                     <p className="font-mono text-[11px] text-rc-muted">{u.email}</p>
@@ -353,7 +353,7 @@ function AdminWorkspace() {
       {/* JOBS */}
       {tab === "jobs" && (
         <Card padding="lg" className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
+          <table className="w-full min-w-175 text-left text-xs">
             <thead>
               <tr className="border-b border-rc-border text-[11px] uppercase tracking-[0.06em] text-rc-muted">
                 <th className="py-2.5 pr-4">Job / Project</th>
@@ -399,7 +399,7 @@ function AdminWorkspace() {
                 {errorEvents.map((ev) => (
                   <div
                     key={ev._id}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-[12px] border border-rc-border bg-rc-bg/60 p-3 text-xs"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-rc-md border border-rc-border bg-rc-bg/60 p-3 text-xs"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="font-mono text-[10px] uppercase text-[#FF8866]">
@@ -429,13 +429,13 @@ function AdminWorkspace() {
             </h2>
             <div className="space-y-2 text-xs">
               {failedJobs.map((j) => (
-                <div key={j._id} className="rounded-[12px] border border-rc-danger/30 bg-rc-danger/[0.05] p-3">
+                <div key={j._id} className="rounded-rc-md border border-rc-danger/30 bg-rc-danger/[0.05] p-3">
                   <p className="font-mono text-[10px] text-rc-danger">JOB · {j.type}</p>
                   <p className="text-rc-text">{j.errorMessage || j.message}</p>
                 </div>
               ))}
               {failedGens.map((g) => (
-                <div key={g._id} className="rounded-[12px] border border-amber-400/30 bg-amber-500/[0.05] p-3">
+                <div key={g._id} className="rounded-rc-md border border-amber-400/30 bg-amber-500/[0.05] p-3">
                   <p className="font-mono text-[10px] text-amber-300">
                     GEN · {g.type} · {g.status}
                   </p>
@@ -494,7 +494,7 @@ function AdminWorkspace() {
       {/* MODERATION */}
       {tab === "moderation" && (
         <Card padding="lg" className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
+          <table className="w-full min-w-175 text-left text-xs">
             <thead>
               <tr className="border-b border-rc-border text-[11px] uppercase tracking-[0.06em] text-rc-muted">
                 <th className="py-2.5 pr-4">Project</th>

@@ -63,7 +63,7 @@ export default function ContactPage() {
       <AppHeader />
       <main className="mx-auto max-w-3xl space-y-8 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <div className="space-y-2 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A45]/30 bg-[#FF7A45]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/30 bg-rc-accent-start/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
             <Mail className="h-3.5 w-3.5" aria-hidden="true" />
             Contact &amp; Abuse Reporting
           </span>
@@ -98,7 +98,7 @@ export default function ContactPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
+                    className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
                   />
                 </label>
 
@@ -107,7 +107,7 @@ export default function ContactPage() {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ReportCategory)}
-                    className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
+                    className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -124,7 +124,7 @@ export default function ContactPage() {
                   <select
                     value={targetType}
                     onChange={(e) => setTargetType(e.target.value as typeof targetType)}
-                    className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
+                    className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
                   >
                     <option value="general">General inquiry</option>
                     <option value="project">Project</option>
@@ -142,7 +142,7 @@ export default function ContactPage() {
                     value={targetId}
                     onChange={(e) => setTargetId(e.target.value)}
                     placeholder="Clip / Project ID if reporting abuse"
-                    className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 font-mono text-xs text-rc-text rc-focus-ring"
+                    className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 font-mono text-xs text-rc-text rc-focus-ring"
                   />
                 </label>
               </div>
@@ -157,7 +157,7 @@ export default function ContactPage() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="Short summary of your message or report"
-                  className="h-10 w-full rounded-[12px] border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
+                  className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 px-3 text-sm text-rc-text rc-focus-ring"
                 />
               </label>
 
@@ -171,13 +171,13 @@ export default function ContactPage() {
                   value={details}
                   onChange={(e) => setDetails(e.target.value)}
                   placeholder="Include links, timestamps, or relevant details…"
-                  className="w-full resize-y rounded-[12px] border border-rc-border bg-rc-bg/80 p-3 text-sm text-rc-text rc-focus-ring"
+                  className="w-full resize-y rounded-rc-md border border-rc-border bg-rc-bg/80 p-3 text-sm text-rc-text rc-focus-ring"
                 />
               </label>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-rc-muted">
-                  <Flag className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+                  <Flag className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
                   Rate-limited for abuse prevention
                 </span>
                 <Button

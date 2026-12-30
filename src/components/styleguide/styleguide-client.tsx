@@ -149,12 +149,12 @@ export function StyleguideClient() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-8 sm:py-16">
       {/* Page Hero */}
-      <div className="mb-12 rounded-[20px] border border-white/10 bg-rc-surface p-8 shadow-[var(--shadow-rc-md)] sm:p-10 relative overflow-hidden">
+      <div className="mb-12 rounded-rc-lg border border-white/10 bg-rc-surface p-8 shadow-rc-md sm:p-10 relative overflow-hidden">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-rc-gradient opacity-15 blur-3xl" />
         <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised px-3 py-1 text-xs font-medium text-rc-text">
-              <Sparkles className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
               <span>ReelCraft Design System v0.1</span>
             </div>
             <h1 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
@@ -221,7 +221,7 @@ export function StyleguideClient() {
           />
 
           <Card padding="none" className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-left">
+            <table className="w-full min-w-190 border-collapse text-left">
               <thead>
                 <tr className="border-b border-rc-border bg-rc-bg/50 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
                   <th className="px-6 py-4">Variant</th>
@@ -595,7 +595,7 @@ export function StyleguideClient() {
             }
           >
             <div className="space-y-5">
-              <div className="rounded-[12px] border border-rc-border bg-rc-bg/60 p-4 text-sm text-rc-muted">
+              <div className="rounded-rc-md border border-rc-border bg-rc-bg/60 p-4 text-sm text-rc-muted">
                 Resolution: <span className="font-mono text-rc-text">1080 × 1920</span> · Frame rate:{" "}
                 <span className="font-mono text-rc-text">60 FPS</span> · Burn-in captions:{" "}
                 <span className="text-rc-success">Enabled</span>
@@ -887,7 +887,7 @@ export function StyleguideClient() {
                 label="Hover / Focused Highlight"
                 value={68}
                 showValue
-                className={cn("rounded-[12px] bg-white/[0.03] p-2 -m-2 ring-1 ring-white/10")}
+                className={cn("rounded-rc-md bg-white/3 p-2 -m-2 ring-1 ring-white/10")}
               />
               <ProgressBar label="Active Upload" value={84} showValue size="lg" />
               <ProgressBar label="Disabled / Paused" value={52} showValue disabled />

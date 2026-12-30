@@ -346,8 +346,8 @@ export function CoverPanel({ clip, onClipUpdated }: CoverPanelProps) {
         </div>
 
         {/* Live 9:16 Preview */}
-        <div className="mx-auto w-full max-w-[196px]">
-          <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[16px] border border-white/15 bg-[#0B0B0F] shadow-[var(--shadow-rc-md)]">
+        <div className="mx-auto w-full max-w-49">
+          <div className="relative aspect-9/16 w-full overflow-hidden rounded-2xl border border-white/15 bg-rc-bg shadow-rc-md">
             {baseImageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -510,7 +510,7 @@ export function CoverPanel({ clip, onClipUpdated }: CoverPanelProps) {
             Post Copy & Hashtags
           </h3>
           {isPostDirty && (
-            <span className="rounded-full border border-[#FF7A45]/40 bg-[#FF7A45]/10 px-2 py-0.5 text-[10px] font-medium text-[#FF8866]">
+            <span className="rounded-full border border-rc-accent-start/40 bg-rc-accent-start/10 px-2 py-0.5 text-[10px] font-medium text-[#FF8866]">
               Unsaved
             </span>
           )}

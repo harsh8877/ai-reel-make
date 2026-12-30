@@ -298,7 +298,7 @@ function UploadPageInner() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised px-3 py-1 text-xs font-medium text-rc-text">
-            <Sparkles className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+            <Sparkles className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
             <span>Direct R2 Upload</span>
           </div>
           <h1 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-4xl">
@@ -330,7 +330,7 @@ function UploadPageInner() {
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
             transition={{ duration: 0.18 }}
-            className="flex items-start justify-between gap-4 rounded-[16px] border border-rc-danger/35 bg-rc-danger/10 p-4 text-sm"
+            className="flex items-start justify-between gap-4 rounded-2xl border border-rc-danger/35 bg-rc-danger/10 p-4 text-sm"
           >
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rc-danger" aria-hidden="true" />
@@ -343,7 +343,7 @@ function UploadPageInner() {
               type="button"
               onClick={() => setError(null)}
               aria-label="Dismiss error"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-rc-muted hover:bg-white/10 hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rc-muted hover:bg-white/10 hover:text-rc-text rc-focus-ring"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -375,7 +375,7 @@ function UploadPageInner() {
               className={cn(
                 "relative overflow-hidden border-2 border-dashed p-8 text-center transition-all duration-200 sm:p-14",
                 isDragging
-                  ? "border-[#FF7A45] bg-[#FF7A45]/[0.06] shadow-[var(--shadow-rc-glow)]"
+                  ? "border-rc-accent-start bg-rc-accent-start/[0.06] shadow-rc-glow"
                   : "border-white/15 bg-rc-surface hover:border-white/25"
               )}
             >
@@ -395,14 +395,14 @@ function UploadPageInner() {
               <div className="relative z-10 mx-auto flex max-w-lg flex-col items-center">
                 <div
                   className={cn(
-                    "flex h-16 w-16 items-center justify-center rounded-[20px] border border-white/12 bg-rc-raised shadow-[var(--shadow-rc-md)] transition-transform duration-200",
-                    isDragging && "scale-110 border-[#FF7A45]/60 shadow-[var(--shadow-rc-glow)]"
+                    "flex h-16 w-16 items-center justify-center rounded-rc-lg border border-white/12 bg-rc-raised shadow-rc-md transition-transform duration-200",
+                    isDragging && "scale-110 border-rc-accent-start/60 shadow-rc-glow"
                   )}
                 >
                   {stage === "validating" ? (
-                    <Loader2 className="h-7 w-7 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                    <Loader2 className="h-7 w-7 animate-spin text-rc-accent-start" aria-hidden="true" />
                   ) : (
-                    <UploadCloud className="h-7 w-7 text-[#FF7A45]" aria-hidden="true" />
+                    <UploadCloud className="h-7 w-7 text-rc-accent-start" aria-hidden="true" />
                   )}
                 </div>
 
@@ -432,11 +432,11 @@ function UploadPageInner() {
 
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-full border border-rc-border bg-rc-bg/70 px-5 py-2 text-xs text-rc-muted">
                   <span className="inline-flex items-center gap-1.5">
-                    <Film className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+                    <Film className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
                     MP4, MOV, WebM
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <HardDrive className="h-3.5 w-3.5 text-[#FF3D77]" aria-hidden="true" />
+                    <HardDrive className="h-3.5 w-3.5 text-rc-accent-end" aria-hidden="true" />
                     Max {UPLOAD_CONSTRAINTS.maxSizeLabel}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -459,7 +459,7 @@ function UploadPageInner() {
           >
             <Card padding="lg">
               <div className="grid grid-cols-1 gap-8 md:grid-cols-[1.1fr_1fr] md:items-center">
-                <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-white/10 bg-rc-bg shadow-[var(--shadow-rc-md)]">
+                <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-rc-bg shadow-rc-md">
                   {selected.thumbnailUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -472,7 +472,7 @@ function UploadPageInner() {
                       <Film className="h-10 w-10" aria-hidden="true" />
                     </div>
                   )}
-                  <span className="absolute bottom-3 right-3 rounded-full border border-white/15 bg-[#0B0B0F]/80 px-2.5 py-1 font-mono text-xs tabular-nums text-white backdrop-blur-md">
+                  <span className="absolute bottom-3 right-3 rounded-full border border-white/15 bg-rc-bg/80 px-2.5 py-1 font-mono text-xs tabular-nums text-white backdrop-blur-md">
                     {formatDuration(selected.durationSec)}
                   </span>
                 </div>
@@ -489,7 +489,7 @@ function UploadPageInner() {
                   </div>
 
                   <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-3">
+                    <div className="rounded-rc-md border border-rc-border bg-rc-bg/70 p-3">
                       <dt className="flex items-center gap-1.5 text-[11px] text-rc-muted">
                         <HardDrive className="h-3 w-3" aria-hidden="true" />
                         File size
@@ -498,7 +498,7 @@ function UploadPageInner() {
                         {formatFileSize(selected.file.size)}
                       </dd>
                     </div>
-                    <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-3">
+                    <div className="rounded-rc-md border border-rc-border bg-rc-bg/70 p-3">
                       <dt className="flex items-center gap-1.5 text-[11px] text-rc-muted">
                         <Clock className="h-3 w-3" aria-hidden="true" />
                         Duration
@@ -507,7 +507,7 @@ function UploadPageInner() {
                         {formatDuration(selected.durationSec)}
                       </dd>
                     </div>
-                    <div className="col-span-2 rounded-[12px] border border-rc-border bg-rc-bg/70 p-3 sm:col-span-1">
+                    <div className="col-span-2 rounded-rc-md border border-rc-border bg-rc-bg/70 p-3 sm:col-span-1">
                       <dt className="flex items-center gap-1.5 text-[11px] text-rc-muted">
                         <Maximize2 className="h-3 w-3" aria-hidden="true" />
                         Resolution
@@ -635,7 +635,7 @@ function UploadPageInner() {
                       className={cn(
                         "rounded-[14px] border p-4 transition-all",
                         isCompleted && "border-rc-success/30 bg-rc-success/[0.06]",
-                        isActive && "border-[#FF7A45]/55 bg-[#FF7A45]/[0.08] shadow-[var(--shadow-rc-glow)]",
+                        isActive && "border-rc-accent-start/55 bg-rc-accent-start/[0.08] shadow-rc-glow",
                         !isCompleted && !isActive && "border-rc-border bg-rc-bg/50 opacity-65"
                       )}
                     >
@@ -643,7 +643,7 @@ function UploadPageInner() {
                         <span
                           className={cn(
                             "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                            isCompleted && "bg-rc-success text-[#0B0B0F]",
+                            isCompleted && "bg-rc-success text-rc-bg",
                             isActive && "bg-rc-gradient text-white",
                             !isCompleted && !isActive && "border border-white/15 bg-rc-raised text-rc-muted"
                           )}
@@ -677,7 +677,7 @@ function UploadPageInner() {
                 {stage === "processing" ? (
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
                     {[0, 1, 2, 3].map((i) => (
-                      <div key={i} className="space-y-3 rounded-[20px] border border-rc-border bg-rc-surface p-3">
+                      <div key={i} className="space-y-3 rounded-rc-lg border border-rc-border bg-rc-surface p-3">
                         <Skeleton variant="reel" />
                         <Skeleton variant="text" className="w-4/5" />
                         <Skeleton variant="text" className="h-3 w-1/2" />

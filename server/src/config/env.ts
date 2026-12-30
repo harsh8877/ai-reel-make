@@ -16,6 +16,10 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().min(1, "R2_ACCESS_KEY_ID is required"),
   R2_SECRET_ACCESS_KEY: z.string().min(1, "R2_SECRET_ACCESS_KEY is required"),
   R2_BUCKET_NAME: z.string().min(1, "R2_BUCKET_NAME is required"),
+  /** Optional custom S3 endpoint (e.g. Supabase Storage S3 or MinIO). Defaults to Cloudflare R2. */
+  R2_ENDPOINT: z.string().url().optional(),
+  /** Optional S3 region (e.g. "ap-south-1" for Supabase). Defaults to "auto" for Cloudflare R2. */
+  R2_REGION: z.string().default("auto"),
   R2_PRESIGN_EXPIRES_SEC: z.coerce.number().int().min(60).max(3600).default(900),
 
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),

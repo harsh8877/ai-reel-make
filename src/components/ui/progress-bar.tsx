@@ -75,7 +75,7 @@ export function ProgressBar({
         aria-label={label ?? "Progress"}
         aria-busy={isLoading || undefined}
         className={cn(
-          "relative w-full overflow-hidden rounded-full border border-white/[0.06] bg-white/[0.06]",
+          "relative w-full overflow-hidden rounded-full border border-white/6 bg-white/6",
           trackSizeClasses[size]
         )}
       >

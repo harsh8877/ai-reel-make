@@ -24,38 +24,38 @@ export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-rc-gradient text-white shadow-[var(--shadow-rc-glow)] hover:brightness-110 hover:shadow-[var(--shadow-rc-glow-strong)] active:brightness-95 active:scale-[0.98] border border-white/10",
+    "bg-rc-gradient text-white shadow-rc-glow hover:brightness-110 hover:shadow-rc-glow-strong active:brightness-95 active:scale-[0.98] border border-white/10",
   secondary:
-    "bg-rc-raised text-rc-text border border-rc-border shadow-[var(--shadow-rc-sm)] hover:bg-[#242432] hover:border-white/15 active:bg-[#191922] active:scale-[0.98]",
+    "bg-rc-raised text-rc-text border border-rc-border shadow-rc-sm hover:bg-[#242432] hover:border-white/15 active:bg-[#191922] active:scale-[0.98]",
   outline:
-    "bg-transparent text-rc-text border border-rc-border-strong hover:bg-white/[0.05] hover:border-white/25 active:bg-white/[0.09] active:scale-[0.98]",
+    "bg-transparent text-rc-text border border-rc-border-strong hover:bg-white/5 hover:border-white/25 active:bg-white/9 active:scale-[0.98]",
   ghost:
-    "bg-transparent text-rc-muted border border-transparent hover:text-rc-text hover:bg-white/[0.06] active:bg-white/[0.1] active:scale-[0.98]",
+    "bg-transparent text-rc-muted border border-transparent hover:text-rc-text hover:bg-white/6 active:bg-white/10 active:scale-[0.98]",
   danger:
     "bg-rc-danger/15 text-rc-danger border border-rc-danger/30 hover:bg-rc-danger/25 hover:border-rc-danger/50 active:bg-rc-danger/30 active:scale-[0.98]",
 };
 
 const forcedHoverClasses: Record<ButtonVariant, string> = {
-  primary: "brightness-110 shadow-[var(--shadow-rc-glow-strong)]",
+  primary: "brightness-110 shadow-rc-glow-strong",
   secondary: "bg-[#242432] border-white/15",
-  outline: "bg-white/[0.05] border-white/25",
-  ghost: "text-rc-text bg-white/[0.06]",
+  outline: "bg-white/5 border-white/25",
+  ghost: "text-rc-text bg-white/6",
   danger: "bg-rc-danger/25 border-rc-danger/50",
 };
 
 const forcedActiveClasses: Record<ButtonVariant, string> = {
-  primary: "brightness-95 scale-[0.97] ring-2 ring-[#FF7A45]/45",
+  primary: "brightness-95 scale-[0.97] ring-2 ring-rc-accent-start/45",
   secondary: "bg-[#191922] scale-[0.97] border-white/20 ring-2 ring-white/10",
-  outline: "bg-white/[0.09] scale-[0.97] border-white/30",
-  ghost: "text-rc-text bg-white/[0.1] scale-[0.97]",
+  outline: "bg-white/9 scale-[0.97] border-white/30",
+  ghost: "text-rc-text bg-white/10 scale-[0.97]",
   danger: "bg-rc-danger/30 scale-[0.97] border-rc-danger/60",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-9 px-3 text-[13px] gap-1.5 rounded-[12px]",
-  md: "h-11 px-5 text-sm gap-2 rounded-[12px]",
-  lg: "h-12 px-6 text-[15px] gap-2.5 rounded-[12px]",
-  icon: "h-11 w-11 p-0 rounded-[12px]",
+  sm: "h-9 px-3 text-[13px] gap-1.5 rounded-rc-md",
+  md: "h-11 px-5 text-sm gap-2 rounded-rc-md",
+  lg: "h-12 px-6 text-[15px] gap-2.5 rounded-rc-md",
+  icon: "h-11 w-11 p-0 rounded-rc-md",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

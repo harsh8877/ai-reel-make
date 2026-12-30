@@ -74,11 +74,11 @@ export function ColourPanel() {
         />
 
         {filtered.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
             No matching colour grades.
           </div>
         ) : (
-          <div className="grid max-h-[296px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+          <div className="grid max-h-74 grid-cols-2 gap-2 overflow-y-auto pr-1">
             {filtered.map((meta) => {
               const active = colour.preset === meta.id;
               const isFav = favList.includes(meta.id);
@@ -90,9 +90,9 @@ export function ColourPanel() {
                   onMouseEnter={() => setHoveredId(meta.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   className={cn(
-                    "relative overflow-hidden rounded-[12px] border transition-all",
+                    "relative overflow-hidden rounded-rc-md border transition-all",
                     active
-                      ? "border-[#FF7A45] bg-[#FF7A45]/[0.1] shadow-[var(--shadow-rc-glow)]"
+                      ? "border-rc-accent-start bg-rc-accent-start/[0.1] shadow-rc-glow"
                       : "border-rc-border bg-rc-bg/65 hover:border-white/25"
                   )}
                 >
@@ -104,8 +104,8 @@ export function ColourPanel() {
                       void toggleFav("colours", meta.id);
                     }}
                     className={cn(
-                      "absolute right-1.5 top-1.5 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0B0B0F]/70 backdrop-blur-sm transition-colors rc-focus-ring",
-                      isFav ? "text-[#FF3D77]" : "text-white/55 hover:text-white"
+                      "absolute right-1.5 top-1.5 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-rc-bg/70 backdrop-blur-sm transition-colors rc-focus-ring",
+                      isFav ? "text-rc-accent-end" : "text-white/55 hover:text-white"
                     )}
                   >
                     <Heart className={cn("h-3 w-3", isFav && "fill-current")} aria-hidden="true" />
@@ -144,7 +144,7 @@ export function ColourPanel() {
       </div>
 
       {/* Strength slider */}
-      <div className="rounded-[12px] border border-rc-border bg-rc-bg/65 p-3">
+      <div className="rounded-rc-md border border-rc-border bg-rc-bg/65 p-3">
         <Slider
           label="Preset Strength"
           value={colour.strength}

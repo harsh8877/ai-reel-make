@@ -325,7 +325,7 @@ export function EditorTimeline({
               onClick={onGenerateThumbnails}
               leftIcon={
                 isGeneratingThumbnails ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
                 ) : (
                   <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 )
@@ -342,7 +342,7 @@ export function EditorTimeline({
               type="button"
               aria-label="Zoom out timeline"
               onClick={() => setTimelineZoom(timelineZoom - 0.5)}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-rc-muted hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-rc-muted hover:bg-white/6 hover:text-rc-text rc-focus-ring"
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -353,7 +353,7 @@ export function EditorTimeline({
               type="button"
               aria-label="Zoom in timeline"
               onClick={() => setTimelineZoom(timelineZoom + 0.5)}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-rc-muted hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-rc-muted hover:bg-white/6 hover:text-rc-text rc-focus-ring"
             >
               <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -377,7 +377,7 @@ export function EditorTimeline({
             value={markerLabel}
             onChange={(e) => setMarkerLabel(e.target.value)}
             placeholder="Marker label (e.g. Great hook)…"
-            className="h-7 min-w-0 flex-1 max-w-xs rounded-[8px] border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-[#FF7A45]"
+            className="h-7 min-w-0 flex-1 max-w-xs rounded-lg border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-rc-accent-start"
           />
           <Button type="submit" size="sm" variant="primary" className="h-7 px-3 text-xs">
             Add
@@ -386,7 +386,7 @@ export function EditorTimeline({
             type="button"
             aria-label="Cancel marker"
             onClick={() => setMarkerInputOpen(false)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-rc-muted hover:text-rc-text"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-rc-muted hover:text-rc-text"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -398,7 +398,7 @@ export function EditorTimeline({
         <div
           ref={trackRef}
           style={{ width: `${Math.max(100, timelineZoom * 100)}%` }}
-          className="relative min-w-[320px] space-y-1.5"
+          className="relative min-w-80 space-y-1.5"
         >
           {/* Time Ruler + Loop Band + Markers */}
           <div
@@ -416,7 +416,7 @@ export function EditorTimeline({
               if (e.key === "ArrowRight") onSeek(Math.min(safeTotal - 1, currentFrame + 1));
               if (e.key === "ArrowLeft") onSeek(Math.max(0, currentFrame - 1));
             }}
-            className="relative h-7 cursor-ew-resize rounded-t-[6px] border-b border-white/10 bg-rc-surface/70 rc-focus-ring"
+            className="relative h-7 cursor-ew-resize rounded-t-md border-b border-white/10 bg-rc-surface/70 rc-focus-ring"
           >
             {/* Active Loop Selection Overlay */}
             {loopEnabled && loopSelection && (
@@ -464,7 +464,7 @@ export function EditorTimeline({
                       e.stopPropagation();
                       onSeek(marker.frame);
                     }}
-                    className="flex h-3.5 w-3.5 rotate-45 items-center justify-center rounded-[2px] border border-[#0B0B0F] shadow-md transition-transform hover:scale-125"
+                    className="flex h-3.5 w-3.5 rotate-45 items-center justify-center rounded-[2px] border border-rc-bg shadow-md transition-transform hover:scale-125"
                     style={{ backgroundColor: marker.color }}
                     aria-label={`Jump to marker ${marker.label}`}
                   />
@@ -476,7 +476,7 @@ export function EditorTimeline({
                       removeMarker(marker.id);
                     }}
                     aria-label={`Delete marker ${marker.label}`}
-                    className="absolute -top-5 left-1/2 hidden -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-[#1C1C26] px-1.5 py-0.5 text-[9px] text-white shadow group-hover:flex"
+                    className="absolute -top-5 left-1/2 hidden -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-rc-raised px-1.5 py-0.5 text-[9px] text-white shadow group-hover:flex"
                   >
                     <span>{marker.label}</span>
                     <X className="h-2.5 w-2.5 text-rc-danger" />
@@ -487,7 +487,7 @@ export function EditorTimeline({
           </div>
 
           {/* Kept Segments Track with REAL FFmpeg Filmstrip Thumbnails */}
-          <div className="relative h-11 overflow-hidden rounded-[8px] border border-white/[0.07] bg-[#09090D]">
+          <div className="relative h-11 overflow-hidden rounded-lg border border-white/7 bg-[#09090D]">
             {/* Background filmstrip frames */}
             {filmstripUrls.length > 0 && (
               <div className="pointer-events-none absolute inset-0 flex opacity-45">
@@ -521,13 +521,13 @@ export function EditorTimeline({
                   }}
                   style={{ left: `${left}%`, width: `${width}%` }}
                   className={cn(
-                    "absolute inset-y-0.5 overflow-hidden rounded-[6px] border-2 px-2 text-left transition-colors rc-focus-ring",
+                    "absolute inset-y-0.5 overflow-hidden rounded-md border-2 px-2 text-left transition-colors rc-focus-ring",
                     isSelected
-                      ? "border-[#FF7A45] bg-[#FF7A45]/15 shadow-[0_0_12px_rgba(255,122,69,0.28)]"
-                      : "border-white/25 bg-white/[0.06] hover:border-white/45"
+                      ? "border-rc-accent-start bg-rc-accent-start/15 shadow-[0_0_12px_rgba(255,122,69,0.28)]"
+                      : "border-white/25 bg-white/6 hover:border-white/45"
                   )}
                 >
-                  <span className="inline-flex rounded bg-[#0B0B0F]/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white backdrop-blur-sm">
+                  <span className="inline-flex rounded bg-rc-bg/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white backdrop-blur-sm">
                     S{idx + 1} · {seg.from}–{seg.to}f
                   </span>
                 </button>
@@ -536,7 +536,7 @@ export function EditorTimeline({
           </div>
 
           {/* Words Track */}
-          <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+          <div className="relative h-5 rounded-md border border-white/5 bg-rc-bg/60">
             {doc.words.map((word, idx) => {
               const left = (word.from / safeTotal) * 100;
               const width = Math.max(0.8, ((word.to - word.from) / safeTotal) * 100);
@@ -549,10 +549,10 @@ export function EditorTimeline({
                   style={{ left: `${left}%`, width: `${width}%` }}
                   title={`${word.text} (${word.from}–${word.to}f)`}
                   className={cn(
-                    "absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border px-1 text-[9px] font-medium transition-colors",
+                    "absolute inset-y-0.5 overflow-hidden truncate rounded-sm border px-1 text-[9px] font-medium transition-colors",
                     isCurrent
                       ? "border-white/50 bg-rc-gradient text-white"
-                      : "border-white/10 bg-white/[0.09] text-rc-text/80 hover:bg-white/[0.16]"
+                      : "border-white/10 bg-white/9 text-rc-text/80 hover:bg-white/16"
                   )}
                 >
                   {word.text}
@@ -562,7 +562,7 @@ export function EditorTimeline({
           </div>
 
           {/* Draggable & Resizable Effects Track */}
-          <div className="relative h-6 rounded-[6px] border border-white/[0.06] bg-rc-bg/70">
+          <div className="relative h-6 rounded-md border border-white/6 bg-rc-bg/70">
             {doc.effects.map((fx) => {
               const def = getEffectDefinition(fx.type);
               const live = effectPreview?.id === fx.id ? effectPreview : fx;
@@ -636,7 +636,7 @@ export function EditorTimeline({
 
           {/* Audio (Music & SFX) Track */}
           {(doc.audioTracks ?? []).length > 0 && (
-            <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+            <div className="relative h-5 rounded-md border border-white/5 bg-rc-bg/60">
               {(doc.audioTracks ?? []).map((track) => {
                 const left = (track.from / safeTotal) * 100;
                 const width = Math.max(1.5, ((track.to - track.from) / safeTotal) * 100);
@@ -648,7 +648,7 @@ export function EditorTimeline({
                     style={{ left: `${left}%`, width: `${width}%` }}
                     title={`${track.name} (${track.from}–${track.to}f · ${Math.round(track.volume * 100)}%${track.autoDuck ? " · Auto-duck" : ""})`}
                     className={cn(
-                      "absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border px-1.5 text-[9px] font-medium",
+                      "absolute inset-y-0.5 overflow-hidden truncate rounded-sm border px-1.5 text-[9px] font-medium",
                       track.kind === "music"
                         ? "border-rc-success/50 bg-rc-success/20 text-rc-success"
                         : "border-rc-warning/50 bg-rc-warning/20 text-rc-warning"
@@ -664,7 +664,7 @@ export function EditorTimeline({
 
           {/* Image Overlays Track */}
           {(doc.imageOverlays ?? []).length > 0 && (
-            <div className="relative h-5 rounded-[6px] border border-white/[0.05] bg-rc-bg/60">
+            <div className="relative h-5 rounded-md border border-white/5 bg-rc-bg/60">
               {(doc.imageOverlays ?? []).map((img) => {
                 const left = (img.from / safeTotal) * 100;
                 const width = Math.max(1.5, ((img.to - img.from) / safeTotal) * 100);
@@ -675,7 +675,7 @@ export function EditorTimeline({
                     onClick={() => onSeek(img.from)}
                     style={{ left: `${left}%`, width: `${width}%` }}
                     title={`${img.name} (${img.from}–${img.to}f)`}
-                    className="absolute inset-y-0.5 overflow-hidden truncate rounded-[4px] border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE]"
+                    className="absolute inset-y-0.5 overflow-hidden truncate rounded-sm border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE]"
                   >
                     🖼 {img.name}
                   </button>
@@ -690,8 +690,8 @@ export function EditorTimeline({
             style={{ left: `${playheadPct}%` }}
             className="pointer-events-none absolute bottom-0 top-0 z-20 -translate-x-1/2"
           >
-            <div className="mx-auto h-2.5 w-2.5 rounded-full bg-[#FF7A45] shadow-[0_0_10px_rgba(255,122,69,0.9)]" />
-            <div className="mx-auto h-[calc(100%-10px)] w-[2px] bg-rc-gradient shadow-[0_0_8px_rgba(255,61,119,0.65)]" />
+            <div className="mx-auto h-2.5 w-2.5 rounded-full bg-rc-accent-start shadow-[0_0_10px_rgba(255,122,69,0.9)]" />
+            <div className="mx-auto h-[calc(100%-10px)] w-0.5 bg-rc-gradient shadow-[0_0_8px_rgba(255,61,119,0.65)]" />
           </div>
         </div>
       </div>

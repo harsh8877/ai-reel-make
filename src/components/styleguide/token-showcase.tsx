@@ -31,15 +31,15 @@ function ColorSwatchCard({ item }: { item: ColorToken }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="group text-left rounded-[16px] border border-rc-border bg-rc-surface p-3 transition-all duration-150 hover:border-white/20 hover:bg-rc-raised rc-focus-ring"
+      className="group text-left rounded-2xl border border-rc-border bg-rc-surface p-3 transition-all duration-150 hover:border-white/20 hover:bg-rc-raised rc-focus-ring"
     >
       <div
-        className="relative h-20 w-full rounded-[12px] border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+        className="relative h-20 w-full rounded-rc-md border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
         style={{ backgroundColor: item.value }}
       >
         <span
           className={cn(
-            "absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-[8px] opacity-0 transition-opacity group-hover:opacity-100",
+            "absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-lg opacity-0 transition-opacity group-hover:opacity-100",
             item.textColor === "dark"
               ? "bg-black/25 text-black"
               : "bg-white/15 text-white"
@@ -77,7 +77,7 @@ export function TokenShowcase() {
         </div>
 
         {/* Accent Gradient Hero Bar */}
-        <div className="overflow-hidden rounded-[20px] border border-white/10 shadow-[var(--shadow-rc-md)]">
+        <div className="overflow-hidden rounded-rc-lg border border-white/10 shadow-rc-md">
           <div className="flex flex-col justify-between gap-6 bg-rc-gradient p-6 sm:flex-row sm:items-end sm:p-8">
             <div className="space-y-1">
               <span className="inline-flex rounded-full bg-black/25 px-3 py-1 font-mono text-xs font-medium text-white backdrop-blur-sm">
@@ -178,7 +178,7 @@ export function TokenShowcase() {
                   <span className="font-mono text-xs tabular-nums text-rc-text">{s.px}px</span>
                   <div className="flex items-center gap-3">
                     <div
-                      className="h-4 rounded-[4px] bg-rc-gradient"
+                      className="h-4 rounded-sm bg-rc-gradient"
                       style={{ width: `${Math.min(s.px * 3.5, 240)}px` }}
                     />
                     <span className="text-xs text-rc-muted">{s.label}</span>
@@ -197,7 +197,7 @@ export function TokenShowcase() {
                   <div key={r.name} className="space-y-2 text-center">
                     <div
                       className={cn(
-                        "mx-auto h-16 w-full border border-white/15 bg-rc-raised shadow-[var(--shadow-rc-sm)]",
+                        "mx-auto h-16 w-full border border-white/15 bg-rc-raised shadow-rc-sm",
                         r.className
                       )}
                     />
@@ -213,18 +213,18 @@ export function TokenShowcase() {
                 Soft Shadows & Focus Ring
               </h3>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-[12px] border border-rc-border bg-rc-raised p-3 text-center text-xs text-rc-muted shadow-[var(--shadow-rc-sm)]">
+                <div className="rounded-rc-md border border-rc-border bg-rc-raised p-3 text-center text-xs text-rc-muted shadow-rc-sm">
                   sm
                 </div>
-                <div className="rounded-[12px] border border-rc-border bg-rc-raised p-3 text-center text-xs text-rc-muted shadow-[var(--shadow-rc-md)]">
+                <div className="rounded-rc-md border border-rc-border bg-rc-raised p-3 text-center text-xs text-rc-muted shadow-rc-md">
                   md
                 </div>
-                <div className="rounded-[12px] border border-white/10 bg-rc-raised p-3 text-center text-xs text-rc-text shadow-[var(--shadow-rc-glow)]">
+                <div className="rounded-rc-md border border-white/10 bg-rc-raised p-3 text-center text-xs text-rc-text shadow-rc-glow">
                   glow
                 </div>
                 <button
                   type="button"
-                  className="rounded-[12px] border border-[#FF7A45] bg-rc-raised p-3 text-center text-xs font-medium text-white shadow-[0_0_0_2px_#0B0B0F,0_0_0_4px_#FF7A45,0_0_18px_rgba(255,61,119,0.35)] rc-focus-ring"
+                  className="rounded-rc-md border border-rc-accent-start bg-rc-raised p-3 text-center text-xs font-medium text-white shadow-[0_0_0_2px_#0B0B0F,0_0_0_4px_#FF7A45,0_0_18px_rgba(255,61,119,0.35)] rc-focus-ring"
                 >
                   focus
                 </button>

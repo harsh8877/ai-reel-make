@@ -116,11 +116,11 @@ export function SubtitlesPanel() {
         />
 
         {filteredStyles.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
             No matching subtitle styles.
           </div>
         ) : (
-          <div className="grid max-h-[296px] grid-cols-2 gap-2 overflow-y-auto pr-1">
+          <div className="grid max-h-74 grid-cols-2 gap-2 overflow-y-auto pr-1">
             {filteredStyles.map((meta) => {
               const active = subtitleStyle.preset === meta.id;
               const isFav = favList.includes(meta.id);
@@ -138,9 +138,9 @@ export function SubtitlesPanel() {
                   }}
                   onMouseLeave={() => setHoveredId(null)}
                   className={cn(
-                    "group relative flex flex-col overflow-hidden rounded-[12px] border text-left transition-all",
+                    "group relative flex flex-col overflow-hidden rounded-rc-md border text-left transition-all",
                     active
-                      ? "border-[#FF7A45] bg-[#FF7A45]/[0.08] shadow-[var(--shadow-rc-glow)]"
+                      ? "border-rc-accent-start bg-rc-accent-start/[0.08] shadow-rc-glow"
                       : "border-rc-border bg-rc-bg/70 hover:border-white/25 hover:bg-rc-raised"
                   )}
                 >
@@ -152,8 +152,8 @@ export function SubtitlesPanel() {
                       void toggleFav("subtitles", meta.id);
                     }}
                     className={cn(
-                      "absolute right-1.5 top-1.5 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0B0B0F]/75 backdrop-blur-sm transition-colors rc-focus-ring",
-                      isFav ? "text-[#FF3D77]" : "text-white/50 hover:text-white"
+                      "absolute right-1.5 top-1.5 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-rc-bg/75 backdrop-blur-sm transition-colors rc-focus-ring",
+                      isFav ? "text-rc-accent-end" : "text-white/50 hover:text-white"
                     )}
                   >
                     <Heart className={cn("h-3 w-3", isFav && "fill-current")} aria-hidden="true" />
@@ -230,9 +230,9 @@ export function SubtitlesPanel() {
             type="button"
             onClick={() => updateSubtitleStyle({ uppercase: !subtitleStyle.uppercase })}
             className={cn(
-              "rounded-[8px] border px-2 py-1 text-[10px] font-semibold transition-colors rc-focus-ring",
+              "rounded-lg border px-2 py-1 text-[10px] font-semibold transition-colors rc-focus-ring",
               subtitleStyle.uppercase
-                ? "border-[#FF7A45]/60 bg-[#FF7A45]/15 text-[#FF9566]"
+                ? "border-rc-accent-start/60 bg-rc-accent-start/15 text-[#FF9566]"
                 : "border-rc-border bg-rc-bg text-rc-muted"
             )}
           >
@@ -278,7 +278,7 @@ export function SubtitlesPanel() {
           {words.map((word, idx) => (
             <div
               key={`${idx}-${word.from}`}
-              className="grid grid-cols-[1fr_46px_46px_26px] items-center gap-1 rounded-[8px] border border-rc-border bg-rc-bg/60 p-1"
+              className="grid grid-cols-[1fr_46px_46px_26px] items-center gap-1 rounded-lg border border-rc-border bg-rc-bg/60 p-1"
             >
               <input
                 type="text"
@@ -293,14 +293,14 @@ export function SubtitlesPanel() {
                 value={word.from}
                 aria-label={`Word ${idx + 1} from`}
                 onChange={(e) => updateWord(idx, { from: Number(e.target.value) })}
-                className="w-full rounded border border-white/[0.06] bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
+                className="w-full rounded border border-white/6 bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
               />
               <input
                 type="number"
                 value={word.to}
                 aria-label={`Word ${idx + 1} to`}
                 onChange={(e) => updateWord(idx, { to: Number(e.target.value) })}
-                className="w-full rounded border border-white/[0.06] bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
+                className="w-full rounded border border-white/6 bg-rc-surface px-1 py-0.5 text-center font-mono text-[10px] text-rc-text outline-none"
               />
               <button
                 type="button"
@@ -328,7 +328,7 @@ export function SubtitlesPanel() {
             value={newWordText}
             onChange={(e) => setNewWordText(e.target.value)}
             placeholder="Add word cue…"
-            className="h-8 min-w-0 flex-1 rounded-[8px] border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-[#FF7A45]"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-rc-border bg-rc-bg px-2.5 text-xs text-rc-text outline-none focus:border-rc-accent-start"
           />
           <Button type="submit" size="sm" variant="secondary" leftIcon={<Plus className="h-3.5 w-3.5" />} className="h-8">
             Add

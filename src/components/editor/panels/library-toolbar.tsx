@@ -42,7 +42,7 @@ export function LibraryToolbar({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={placeholder}
-          className="h-8 w-full rounded-[10px] border border-rc-border bg-rc-bg pl-8 pr-7 text-xs text-rc-text placeholder:text-rc-muted outline-none transition-colors focus:border-[#FF7A45]"
+          className="h-8 w-full rounded-[10px] border border-rc-border bg-rc-bg pl-8 pr-7 text-xs text-rc-text placeholder:text-rc-muted outline-none transition-colors focus:border-rc-accent-start"
         />
         {search && (
           <button
@@ -64,7 +64,7 @@ export function LibraryToolbar({
           className={cn(
             "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors rc-focus-ring",
             onlyFavourites
-              ? "border-[#FF3D77]/70 bg-[#FF3D77]/15 text-[#FF8FB1]"
+              ? "border-rc-accent-end/70 bg-rc-accent-end/15 text-[#FF8FB1]"
               : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
           )}
         >
@@ -85,7 +85,7 @@ export function LibraryToolbar({
               className={cn(
                 "shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-medium transition-colors rc-focus-ring",
                 active
-                  ? "border-[#FF7A45]/70 bg-[#FF7A45]/15 text-white"
+                  ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
                   : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
               )}
             >

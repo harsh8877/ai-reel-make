@@ -65,7 +65,7 @@ export function EditorBottomSheet({
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 flex max-h-[76dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/15 bg-rc-surface shadow-[var(--shadow-rc-lg)] outline-none"
+            className="relative z-10 flex max-h-[76dvh] w-full flex-col overflow-hidden rounded-t-rc-lg border-t border-white/15 bg-rc-surface shadow-rc-lg outline-none"
           >
             {/* Drag handle bar */}
             <div className="flex justify-center pt-2.5 pb-1">
@@ -78,7 +78,7 @@ export function EditorBottomSheet({
                 type="button"
                 onClick={onClose}
                 aria-label={`Close ${title}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-rc-muted hover:bg-white/[0.08] hover:text-rc-text rc-focus-ring"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-rc-muted hover:bg-white/8 hover:text-rc-text rc-focus-ring"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

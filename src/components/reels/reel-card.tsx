@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 const statusBadgeStyles: Record<ApiClip["status"], string> = {
   ready: "border-rc-success/30 bg-rc-success/10 text-rc-success",
   exported: "border-rc-info/30 bg-rc-info/10 text-rc-info",
-  draft: "border-white/15 bg-white/[0.06] text-rc-muted",
+  draft: "border-white/15 bg-white/6 text-rc-muted",
 };
 
 interface ReelCardProps {
@@ -19,10 +19,10 @@ interface ReelCardProps {
 
 export function ReelCard({ clip }: ReelCardProps) {
   return (
-    <Link href={`/editor/${clip._id}`} className="group block rounded-[20px] rc-focus-ring">
+    <Link href={`/editor/${clip._id}`} className="group block rounded-rc-lg rc-focus-ring">
       <Card variant="interactive" padding="none" className="h-full overflow-hidden">
         {/* 9:16 Preview Stage */}
-        <div className="relative flex aspect-[9/16] w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FF7A45]/25 via-[#1C1C26] to-[#0B0B0F] p-4">
+        <div className="relative flex aspect-9/16 w-full flex-col justify-between overflow-hidden bg-linear-to-b from-rc-accent-start/25 via-rc-raised to-rc-bg p-4">
           {clip.coverUrl || clip.thumbnailUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -34,32 +34,32 @@ export function ReelCard({ clip }: ReelCardProps) {
             <div className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-50" />
           )}
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#0B0B0F] via-[#0B0B0F]/70 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-rc-bg via-rc-bg/70 to-transparent" />
 
           {/* Top row */}
           <div className="relative z-10 flex items-center justify-between gap-2">
             <Tooltip content="Clip hook score">
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0B0B0F]/75 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
-                <Flame className="h-3 w-3 text-[#FF7A45]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-rc-bg/75 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+                <Flame className="h-3 w-3 text-rc-accent-start" aria-hidden="true" />
                 {clip.viralScore}
               </span>
             </Tooltip>
 
-            <span className="rounded-full border border-white/10 bg-[#0B0B0F]/75 px-2.5 py-1 font-mono text-[11px] tabular-nums text-rc-text backdrop-blur-md">
+            <span className="rounded-full border border-white/10 bg-rc-bg/75 px-2.5 py-1 font-mono text-[11px] tabular-nums text-rc-text backdrop-blur-md">
               {formatDuration(clip.durationSec)}
             </span>
           </div>
 
           {/* Center play affordance */}
           <div className="relative z-10 flex items-center justify-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-[#0B0B0F]/65 text-white backdrop-blur-md transition-all duration-200 group-hover:scale-110 group-hover:border-[#FF7A45]/60 group-hover:bg-rc-gradient group-hover:shadow-[var(--shadow-rc-glow)]">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-rc-bg/65 text-white backdrop-blur-md transition-all duration-200 group-hover:scale-110 group-hover:border-rc-accent-start/60 group-hover:bg-rc-gradient group-hover:shadow-rc-glow">
               <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
             </span>
           </div>
 
           {/* Bottom caption preset info */}
           <div className="relative z-10 space-y-2">
-            <div className="rounded-[12px] border border-white/10 bg-[#0B0B0F]/70 p-2.5 text-center backdrop-blur-md">
+            <div className="rounded-rc-md border border-white/10 bg-rc-bg/70 p-2.5 text-center backdrop-blur-md">
               <p className="line-clamp-2 font-heading text-xs font-semibold leading-snug text-white">
                 {clip.whyThisMoment || clip.title}
               </p>
@@ -79,7 +79,7 @@ export function ReelCard({ clip }: ReelCardProps) {
             <h3 className="font-heading text-[15px] font-semibold leading-snug text-rc-text transition-colors group-hover:text-white">
               {clip.title}
             </h3>
-            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-rc-muted transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#FF7A45]" aria-hidden="true" />
+            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-rc-muted transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-rc-accent-start" aria-hidden="true" />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">

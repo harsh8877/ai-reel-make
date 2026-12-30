@@ -78,7 +78,7 @@ export default function HelpPage() {
       <AppHeader />
       <main className="mx-auto max-w-5xl space-y-10 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         <div className="space-y-2 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A45]/30 bg-[#FF7A45]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/30 bg-rc-accent-start/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             Help Center
           </span>
@@ -95,7 +95,7 @@ export default function HelpPage() {
           {HELP_SECTIONS.map(({ icon: Icon, title, items }) => (
             <Card key={title} padding="lg" className="space-y-4">
               <div className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+                <Icon className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
                 <h2 className="font-heading text-lg font-semibold text-rc-text">{title}</h2>
               </div>
               <div className="space-y-3">
@@ -112,7 +112,7 @@ export default function HelpPage() {
 
         <Card padding="lg" className="flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
           <div className="flex items-center gap-3">
-            <LifeBuoy className="h-6 w-6 text-[#FF7A45]" aria-hidden="true" />
+            <LifeBuoy className="h-6 w-6 text-rc-accent-start" aria-hidden="true" />
             <div>
               <h2 className="font-heading text-base font-semibold">Still need help?</h2>
               <p className="text-xs text-rc-muted">

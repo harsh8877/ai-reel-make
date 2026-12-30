@@ -29,7 +29,7 @@ export function HeroPhonePreview() {
   const progressPct = ((activeIndex + 1) / PREVIEW_WORDS.length) * 100;
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[340px] items-center justify-center sm:max-w-[380px]">
+    <div className="relative mx-auto flex w-full max-w-85 items-center justify-center sm:max-w-95">
       {/* Soft ambient gradient glow behind the device */}
       <div
         aria-hidden="true"
@@ -41,9 +41,9 @@ export function HeroPhonePreview() {
         initial={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute -left-3 top-14 z-20 hidden items-center gap-2 rounded-full border border-white/12 bg-rc-raised/90 px-3 py-1.5 text-[11px] font-medium text-rc-text shadow-[var(--shadow-rc-md)] backdrop-blur-md sm:flex"
+        className="pointer-events-none absolute -left-8 top-28 z-20 hidden items-center gap-2 rounded-full border border-white/12 bg-rc-raised/95 px-3 py-1.5 text-[11px] font-medium text-rc-text shadow-rc-md backdrop-blur-md sm:flex lg:-left-14"
       >
-        <Crop className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+        <Crop className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
         <span>9:16 Auto-Crop</span>
       </motion.div>
 
@@ -52,9 +52,9 @@ export function HeroPhonePreview() {
         initial={prefersReducedMotion ? undefined : { opacity: 0, x: 16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.6, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute -right-3 bottom-20 z-20 hidden items-center gap-2 rounded-full border border-white/12 bg-rc-raised/90 px-3 py-1.5 text-[11px] font-medium text-rc-text shadow-[var(--shadow-rc-md)] backdrop-blur-md sm:flex"
+        className="pointer-events-none absolute -right-8 bottom-8 z-20 hidden items-center gap-2 rounded-full border border-white/12 bg-rc-raised/95 px-3 py-1.5 text-[11px] font-medium text-rc-text shadow-rc-md backdrop-blur-md sm:flex lg:-right-12"
       >
-        <Captions className="h-3.5 w-3.5 text-[#FF3D77]" aria-hidden="true" />
+        <Captions className="h-3.5 w-3.5 text-rc-accent-end" aria-hidden="true" />
         <span>Word-Sync Captions</span>
       </motion.div>
 
@@ -63,15 +63,15 @@ export function HeroPhonePreview() {
         initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        className="relative w-full max-w-[280px] rounded-[38px] border border-white/15 bg-[#121218] p-2.5 shadow-[0_32px_80px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.16)] sm:max-w-[300px]"
+        className="relative w-full max-w-70 rounded-[38px] border border-white/15 bg-[#121218] p-2.5 shadow-[0_32px_80px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.16)] sm:max-w-75"
       >
         {/* Subtle side buttons (decorative CSS) */}
-        <span aria-hidden="true" className="absolute -left-[3px] top-20 h-8 w-[2px] rounded-l bg-white/15" />
-        <span aria-hidden="true" className="absolute -left-[3px] top-32 h-12 w-[2px] rounded-l bg-white/15" />
-        <span aria-hidden="true" className="absolute -right-[3px] top-24 h-14 w-[2px] rounded-r bg-white/15" />
+        <span aria-hidden="true" className="absolute -left-[3px] top-20 h-8 w-0.5 rounded-l bg-white/15" />
+        <span aria-hidden="true" className="absolute -left-[3px] top-32 h-12 w-0.5 rounded-l bg-white/15" />
+        <span aria-hidden="true" className="absolute -right-[3px] top-24 h-14 w-0.5 rounded-r bg-white/15" />
 
         {/* 9:16 inner display */}
-        <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[30px] border border-white/[0.08] bg-[#0B0B0F]">
+        <div className="relative aspect-9/16 w-full overflow-hidden rounded-[30px] border border-white/8 bg-rc-bg">
           {/* Abstract CSS studio backdrop */}
           <div
             aria-hidden="true"
@@ -103,7 +103,7 @@ export function HeroPhonePreview() {
           <div className="relative z-10 flex h-full flex-col justify-between px-4 pb-5 pt-14">
             <div className="flex items-center justify-between text-[10px] font-medium text-white/80">
               <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-black/50 px-2 py-0.5 backdrop-blur-md">
-                <Sparkles className="h-2.5 w-2.5 text-[#FF7A45]" aria-hidden="true" />
+                <Sparkles className="h-2.5 w-2.5 text-rc-accent-start" aria-hidden="true" />
                 Draft 01
               </span>
               <span className="rounded-full border border-white/10 bg-black/50 px-2 py-0.5 font-mono tabular-nums backdrop-blur-md">
@@ -112,20 +112,20 @@ export function HeroPhonePreview() {
             </div>
 
             {/* CSS speaker silhouette framed inside crop reticle */}
-            <div className="relative mx-auto my-auto flex h-44 w-36 items-center justify-center rounded-[18px] border border-dashed border-[#FF7A45]/55 bg-white/[0.02]">
+            <div className="relative mx-auto my-auto flex h-44 w-36 items-center justify-center rounded-[18px] border border-dashed border-rc-accent-start/55 bg-white/2">
               {/* Corner brackets */}
-              <span aria-hidden="true" className="absolute -left-px -top-px h-3.5 w-3.5 rounded-tl-[6px] border-l-2 border-t-2 border-[#FF7A45]" />
-              <span aria-hidden="true" className="absolute -right-px -top-px h-3.5 w-3.5 rounded-tr-[6px] border-r-2 border-t-2 border-[#FF7A45]" />
-              <span aria-hidden="true" className="absolute -bottom-px -left-px h-3.5 w-3.5 rounded-bl-[6px] border-b-2 border-l-2 border-[#FF3D77]" />
-              <span aria-hidden="true" className="absolute -bottom-px -right-px h-3.5 w-3.5 rounded-br-[6px] border-b-2 border-r-2 border-[#FF3D77]" />
+              <span aria-hidden="true" className="absolute -left-px -top-px h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 border-rc-accent-start" />
+              <span aria-hidden="true" className="absolute -right-px -top-px h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 border-rc-accent-start" />
+              <span aria-hidden="true" className="absolute -bottom-px -left-px h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 border-rc-accent-end" />
+              <span aria-hidden="true" className="absolute -bottom-px -right-px h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 border-rc-accent-end" />
 
               {/* Abstract CSS portrait placeholder */}
               <div className="relative flex h-full w-full flex-col items-center justify-end overflow-hidden rounded-[17px]">
-                <div className="mb-2 h-14 w-14 rounded-full bg-gradient-to-b from-white/25 to-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.4)]" />
-                <div className="-mb-4 h-16 w-28 rounded-t-[44px] bg-gradient-to-b from-white/20 to-[#14141B]" />
+                <div className="mb-2 h-14 w-14 rounded-full bg-linear-to-b from-white/25 to-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.4)]" />
+                <div className="-mb-4 h-16 w-28 rounded-t-[44px] bg-linear-to-b from-white/20 to-rc-surface" />
               </div>
 
-              <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#FF7A45] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[#0B0B0F]">
+              <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rc-accent-start px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-rc-bg">
                 Subject Lock
               </span>
             </div>
@@ -157,7 +157,7 @@ export function HeroPhonePreview() {
               </div>
 
               {/* CSS audio waveform */}
-              <div className="flex h-7 items-center justify-between gap-[3px] px-1" aria-hidden="true">
+              <div className="flex h-7 items-center justify-between gap-0.75 px-1" aria-hidden="true">
                 {WAVEFORM_BARS.map((heightPct, idx) => {
                   const barFilled = prefersReducedMotion
                     ? idx < 11
@@ -167,7 +167,7 @@ export function HeroPhonePreview() {
                       key={idx}
                       style={{ height: `${heightPct}%` }}
                       className={cn(
-                        "w-full max-w-[4px] rounded-full transition-colors duration-200",
+                        "w-full max-w-1 rounded-full transition-colors duration-200",
                         barFilled ? "bg-rc-gradient" : "bg-white/15"
                       )}
                     />

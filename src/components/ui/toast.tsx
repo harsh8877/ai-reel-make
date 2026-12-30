@@ -16,7 +16,7 @@ const variantConfig: Record<
 > = {
   default: {
     icon: <Info className="h-4 w-4 text-rc-info" aria-hidden="true" />,
-    border: "border-white/[0.1]",
+    border: "border-white/10",
     bar: "bg-rc-gradient",
   },
   success: {
@@ -35,8 +35,8 @@ const variantConfig: Record<
     bar: "bg-rc-danger",
   },
   loading: {
-    icon: <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />,
-    border: "border-[#FF7A45]/35",
+    icon: <Loader2 className="h-4 w-4 animate-spin text-rc-accent-start" aria-hidden="true" />,
+    border: "border-rc-accent-start/35",
     bar: "bg-rc-gradient",
   },
 };
@@ -69,10 +69,10 @@ export function ToastCard({
       aria-live={effectiveVariant === "error" ? "assertive" : "polite"}
       data-state={visualState ?? (effectiveVariant === "loading" ? "loading" : effectiveDisabled ? "disabled" : "default")}
       className={cn(
-        "pointer-events-auto relative w-full overflow-hidden rounded-[12px] border bg-rc-raised/95 p-4 shadow-[var(--shadow-rc-lg)] backdrop-blur-xl transition-all duration-150",
+        "pointer-events-auto relative w-full overflow-hidden rounded-rc-md border bg-rc-raised/95 p-4 shadow-rc-lg backdrop-blur-xl transition-all duration-150",
         cfg.border,
         visualState === "hover" && "border-white/20 bg-[#222230] -translate-y-0.5",
-        visualState === "active" && "border-[#FF7A45]/55 ring-2 ring-[#FF7A45]/25 scale-[0.99]",
+        visualState === "active" && "border-rc-accent-start/55 ring-2 ring-rc-accent-start/25 scale-[0.99]",
         effectiveDisabled && "opacity-45 grayscale-[30%] pointer-events-none",
         className
       )}
@@ -90,7 +90,7 @@ export function ToastCard({
               type="button"
               onClick={toast.action.onClick}
               disabled={effectiveDisabled}
-              className="mt-2 inline-flex items-center text-xs font-semibold text-[#FF8866] hover:text-[#FF7A45] transition-colors rc-focus-ring rounded"
+              className="mt-2 inline-flex items-center text-xs font-semibold text-[#FF8866] hover:text-rc-accent-start transition-colors rc-focus-ring rounded"
             >
               {toast.action.label}
             </button>
@@ -103,7 +103,7 @@ export function ToastCard({
             onClick={onDismiss}
             disabled={effectiveDisabled}
             aria-label="Dismiss notification"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-rc-muted transition-colors hover:bg-white/[0.08] hover:text-rc-text active:scale-95 rc-focus-ring"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rc-muted transition-colors hover:bg-white/8 hover:text-rc-text active:scale-95 rc-focus-ring"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -112,7 +112,7 @@ export function ToastCard({
 
       {/* Bottom progress indicator */}
       {effectiveVariant === "loading" ? (
-        <div className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-white/[0.06]">
+        <div className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-white/6">
           <div className={cn("h-full w-1/2 rc-indeterminate", cfg.bar)} />
         </div>
       ) : toast.durationMs > 0 && !effectiveDisabled ? (
@@ -120,7 +120,7 @@ export function ToastCard({
           initial={{ scaleX: 1 }}
           animate={{ scaleX: 0 }}
           transition={{ duration: toast.durationMs / 1000, ease: "linear" }}
-          className={cn("absolute inset-x-0 bottom-0 h-[2px] origin-left opacity-80", cfg.bar)}
+          className={cn("absolute inset-x-0 bottom-0 h-0.5 origin-left opacity-80", cfg.bar)}
         />
       ) : null}
     </div>

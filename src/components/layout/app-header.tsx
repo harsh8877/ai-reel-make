@@ -57,20 +57,20 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-rc-border bg-[#0B0B0F]/75 backdrop-blur-xl supports-[backdrop-filter]:bg-[#0B0B0F]/65">
+    <header className="sticky top-0 z-40 border-b border-rc-border bg-rc-bg/75 backdrop-blur-xl supports-[backdrop-filter]:bg-rc-bg/65">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLogo showBadge />
 
         {/* Desktop navigation */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-1 rounded-[12px] border border-rc-border bg-rc-surface/80 p-1 lg:flex"
+          className="hidden items-center gap-1 rounded-rc-md border border-rc-border bg-rc-surface/80 p-1 lg:flex"
         >
           {SECTION_LINKS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium text-rc-muted transition-colors hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium text-rc-muted transition-colors hover:bg-white/6 hover:text-rc-text rc-focus-ring"
             >
               {item.label}
             </Link>
@@ -85,8 +85,8 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors rc-focus-ring",
                   isActive
-                    ? "border border-white/10 bg-rc-raised text-rc-text shadow-[var(--shadow-rc-sm)]"
-                    : "border border-transparent text-rc-muted hover:bg-white/[0.06] hover:text-rc-text"
+                    ? "border border-white/10 bg-rc-raised text-rc-text shadow-rc-sm"
+                    : "border border-transparent text-rc-muted hover:bg-white/6 hover:text-rc-text"
                 )}
               >
                 {item.label}
@@ -112,7 +112,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                     className="h-8 w-8 rounded-full border border-white/15 object-cover transition-transform hover:scale-105"
                   />
                 ) : (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-rc-raised text-xs font-semibold text-rc-text transition-colors hover:border-[#FF7A45]/50">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-rc-raised text-xs font-semibold text-rc-text transition-colors hover:border-rc-accent-start/50">
                     {(user.displayName ?? user.email ?? "U").slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -159,7 +159,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
               Upload a video
             </Button>
           ) : (
-            <Link href="/upload" className="hidden sm:inline-flex rounded-[12px] rc-focus-ring">
+            <Link href="/upload" className="hidden sm:inline-flex rounded-rc-md rc-focus-ring">
               <Button
                 size="sm"
                 variant="primary"
@@ -177,7 +177,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[12px] border border-rc-border bg-rc-surface text-rc-text transition-colors hover:bg-rc-raised lg:hidden rc-focus-ring"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-rc-md border border-rc-border bg-rc-surface text-rc-text transition-colors hover:bg-rc-raised lg:hidden rc-focus-ring"
           >
             {mobileOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
           </button>
@@ -193,7 +193,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
             animate={{ opacity: 1, height: "auto" }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="overflow-hidden border-t border-rc-border bg-[#0B0B0F]/95 backdrop-blur-xl lg:hidden"
+            className="overflow-hidden border-t border-rc-border bg-rc-bg/95 backdrop-blur-xl lg:hidden"
           >
             <nav aria-label="Mobile navigation" className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4 sm:px-6">
               {SECTION_LINKS.map((item) => (
@@ -201,7 +201,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className="flex h-10 items-center rounded-[10px] px-3 text-sm font-medium text-rc-muted transition-colors hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
+                  className="flex h-10 items-center rounded-[10px] px-3 text-sm font-medium text-rc-muted transition-colors hover:bg-white/6 hover:text-rc-text rc-focus-ring"
                 >
                   {item.label}
                 </Link>
@@ -218,7 +218,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                       "flex h-10 items-center rounded-[10px] px-3 text-sm font-medium transition-colors rc-focus-ring",
                       isActive
                         ? "bg-rc-raised text-rc-text"
-                        : "text-rc-muted hover:bg-white/[0.06] hover:text-rc-text"
+                        : "text-rc-muted hover:bg-white/6 hover:text-rc-text"
                     )}
                   >
                     {item.label}

@@ -358,12 +358,12 @@ function GenerateWorkspace() {
   if (loadState === "loading") {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-28 w-full rounded-[20px]" />
-        <Skeleton className="h-80 w-full rounded-[20px]" />
+        <Skeleton className="h-28 w-full rounded-rc-lg" />
+        <Skeleton className="h-80 w-full rounded-rc-lg" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-72 rounded-[20px]" />
-          <Skeleton className="h-72 rounded-[20px]" />
-          <Skeleton className="h-72 rounded-[20px]" />
+          <Skeleton className="h-72 rounded-rc-lg" />
+          <Skeleton className="h-72 rounded-rc-lg" />
+          <Skeleton className="h-72 rounded-rc-lg" />
         </div>
       </div>
     );
@@ -409,7 +409,7 @@ function GenerateWorkspace() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FF7A45]/30 bg-[#FF7A45]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/30 bg-rc-accent-start/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             AI Generation Studio
           </div>
@@ -435,7 +435,7 @@ function GenerateWorkspace() {
 
       {/* Missing API key notice */}
       {!meta.configured && (
-        <div className="flex items-start gap-3 rounded-[16px] border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
             <p className="font-semibold">GEMINI_API_KEY is not configured on the server</p>
@@ -453,7 +453,7 @@ function GenerateWorkspace() {
         <Card padding="md" className="space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-rc-muted">
-              <Wallet className="h-3.5 w-3.5 text-[#FF7A45]" aria-hidden="true" />
+              <Wallet className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
               Your daily spend
             </span>
             <span className="font-mono tabular-nums text-rc-text">
@@ -543,14 +543,14 @@ function GenerateWorkspace() {
 
         {/* Active job banner */}
         {activeItem && (
-          <div className="space-y-2.5 rounded-[14px] border border-[#FF7A45]/35 bg-[#FF7A45]/[0.08] p-4">
+          <div className="space-y-2.5 rounded-[14px] border border-rc-accent-start/35 bg-rc-accent-start/[0.08] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-2 font-semibold text-white">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
                 Active {activeItem.type} job ({activeItem.status})
               </span>
               {queuePosition !== null && (
-                <span className="rounded-full bg-[#FF7A45] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#0B0B0F]">
+                <span className="rounded-full bg-rc-accent-start px-2.5 py-0.5 font-mono text-[10px] font-bold text-rc-bg">
                   Queue #{queuePosition}
                 </span>
               )}
@@ -607,9 +607,9 @@ function GenerateWorkspace() {
                         type="button"
                         onClick={() => setVideoDuration(sec)}
                         className={cn(
-                          "rounded-[12px] border px-3 py-2.5 text-center transition-colors rc-focus-ring",
+                          "rounded-rc-md border px-3 py-2.5 text-center transition-colors rc-focus-ring",
                           active
-                            ? "border-[#FF7A45]/70 bg-[#FF7A45]/15 text-white"
+                            ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
                             : "border-rc-border bg-rc-bg/60 text-rc-muted hover:border-white/15 hover:text-rc-text"
                         )}
                       >
@@ -632,9 +632,9 @@ function GenerateWorkspace() {
                         type="button"
                         onClick={() => setVideoAspect(aspect.id)}
                         className={cn(
-                          "rounded-[12px] border px-3 py-2.5 text-left transition-colors rc-focus-ring",
+                          "rounded-rc-md border px-3 py-2.5 text-left transition-colors rc-focus-ring",
                           active
-                            ? "border-[#FF7A45]/70 bg-[#FF7A45]/15 text-white"
+                            ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
                             : "border-rc-border bg-rc-bg/60 text-rc-muted hover:border-white/15 hover:text-rc-text"
                         )}
                       >
@@ -657,9 +657,9 @@ function GenerateWorkspace() {
                       type="button"
                       onClick={() => setImageAspect(a.id)}
                       className={cn(
-                        "rounded-[12px] border py-2.5 font-mono text-xs font-semibold transition-colors rc-focus-ring",
+                        "rounded-rc-md border py-2.5 font-mono text-xs font-semibold transition-colors rc-focus-ring",
                         imageAspect === a.id
-                          ? "border-[#FF7A45]/70 bg-[#FF7A45]/15 text-white"
+                          ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
                           : "border-rc-border bg-rc-bg/60 text-rc-muted hover:border-white/15 hover:text-rc-text"
                       )}
                     >
@@ -683,12 +683,12 @@ function GenerateWorkspace() {
                 />
 
                 {refFile && refPreviewUrl ? (
-                  <div className="flex items-center gap-3 rounded-[12px] border border-rc-border bg-rc-bg/70 p-2">
+                  <div className="flex items-center gap-3 rounded-rc-md border border-rc-border bg-rc-bg/70 p-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={refPreviewUrl}
                       alt="Reference preview"
-                      className="h-12 w-12 rounded-[8px] object-cover"
+                      className="h-12 w-12 rounded-lg object-cover"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-rc-text">
@@ -719,9 +719,9 @@ function GenerateWorkspace() {
                       e.preventDefault();
                       handleSelectReferenceFile(e.dataTransfer.files?.[0] ?? null);
                     }}
-                    className="flex h-[66px] w-full items-center justify-center gap-2 rounded-[12px] border border-dashed border-white/15 bg-rc-bg/40 px-4 text-xs text-rc-muted transition-colors hover:border-[#FF7A45]/50 hover:text-rc-text rc-focus-ring"
+                    className="flex h-[66px] w-full items-center justify-center gap-2 rounded-rc-md border border-dashed border-white/15 bg-rc-bg/40 px-4 text-xs text-rc-muted transition-colors hover:border-rc-accent-start/50 hover:text-rc-text rc-focus-ring"
                   >
-                    <Upload className="h-4 w-4 text-[#FF7A45]" aria-hidden="true" />
+                    <Upload className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
                     <span>Upload PNG, JPEG, or WebP (max 10 MB)</span>
                   </button>
                 )}
@@ -730,7 +730,7 @@ function GenerateWorkspace() {
           )}
 
           {submitError && (
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-rc-danger/35 bg-rc-danger/10 p-3 text-xs text-rc-danger">
+            <div className="flex items-start gap-2.5 rounded-rc-md border border-rc-danger/35 bg-rc-danger/10 p-3 text-xs text-rc-danger">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{submitError}</span>
             </div>
@@ -814,7 +814,7 @@ function GenerateWorkspace() {
                     )
                   ) : item.status === "queued" || item.status === "processing" ? (
                     <div className="flex flex-col items-center gap-2 p-4 text-center">
-                      <Loader2 className="h-6 w-6 animate-spin text-[#FF7A45]" aria-hidden="true" />
+                      <Loader2 className="h-6 w-6 animate-spin text-rc-accent-start" aria-hidden="true" />
                       <p className="text-xs text-rc-muted">{item.message}</p>
                     </div>
                   ) : item.status === "blocked" ? (
@@ -834,13 +834,13 @@ function GenerateWorkspace() {
                   )}
 
                   <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
-                    <span className="rounded-full border border-white/15 bg-[#0B0B0F]/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white backdrop-blur-md">
+                    <span className="rounded-full border border-white/15 bg-rc-bg/80 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white backdrop-blur-md">
                       {item.type} · {item.aspectRatio}
                       {item.durationSec ? ` · ${item.durationSec}s` : ""}
                     </span>
                   </div>
 
-                  <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full border border-white/10 bg-[#0B0B0F]/80 px-2 py-0.5 font-mono text-[10px] text-rc-muted backdrop-blur-md">
+                  <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full border border-white/10 bg-rc-bg/80 px-2 py-0.5 font-mono text-[10px] text-rc-muted backdrop-blur-md">
                     {item.daysRemaining > 0
                       ? `Deletes in ${item.daysRemaining}d`
                       : "Expiring soon"}

@@ -104,7 +104,7 @@ export function CleanupPanel() {
             className={cn(
               "rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors rc-focus-ring",
               includePauses
-                ? "border-[#FF7A45]/70 bg-[#FF7A45]/12 text-white"
+                ? "border-rc-accent-start/70 bg-rc-accent-start/12 text-white"
                 : "border-rc-border bg-rc-bg/60 text-rc-muted"
             )}
           >
@@ -117,7 +117,7 @@ export function CleanupPanel() {
             className={cn(
               "rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors rc-focus-ring",
               includeFillers
-                ? "border-[#FF3D77]/70 bg-[#FF3D77]/12 text-white"
+                ? "border-rc-accent-end/70 bg-rc-accent-end/12 text-white"
                 : "border-rc-border bg-rc-bg/60 text-rc-muted"
             )}
           >
@@ -147,7 +147,7 @@ export function CleanupPanel() {
               value={customFillersText}
               onChange={(e) => setCustomFillersText(e.target.value)}
               placeholder="e.g. literally, basically, matlab"
-              className="h-9 w-full rounded-[10px] border border-rc-border bg-rc-bg px-3 text-xs text-rc-text placeholder:text-rc-muted outline-none focus:border-[#FF7A45]"
+              className="h-9 w-full rounded-[10px] border border-rc-border bg-rc-bg px-3 text-xs text-rc-text placeholder:text-rc-muted outline-none focus:border-rc-accent-start"
             />
           </label>
         )}
@@ -179,7 +179,7 @@ export function CleanupPanel() {
               setLastAppliedCount(0);
               toast({ title: "Cuts undone", description: "Restored previous timeline segments." });
             }}
-            className="inline-flex items-center gap-1 rounded-[6px] border border-white/15 bg-rc-surface px-2 py-1 text-[11px] font-medium text-white hover:bg-rc-raised rc-focus-ring"
+            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-rc-surface px-2 py-1 text-[11px] font-medium text-white hover:bg-rc-raised rc-focus-ring"
           >
             <Undo2 className="h-3 w-3" aria-hidden="true" />
             Undo
@@ -215,11 +215,11 @@ export function CleanupPanel() {
 
         {scanning ? (
           <div className="flex items-center justify-center gap-2 py-6 text-xs text-rc-muted">
-            <Loader2 className="h-4 w-4 animate-spin text-[#FF7A45]" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 animate-spin text-rc-accent-start" aria-hidden="true" />
             <span>Analyzing transcript timing…</span>
           </div>
         ) : suggestions.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
+          <div className="rounded-rc-md border border-dashed border-rc-border p-4 text-center text-xs text-rc-muted">
             {hasScanned
               ? "No long pauses or filler words matched your threshold."
               : "Click Scan to detect removable pauses and fillers from real word timestamps."}
@@ -247,7 +247,7 @@ export function CleanupPanel() {
                     className={cn(
                       "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors rc-focus-ring",
                       checked
-                        ? "border-[#FF7A45] bg-[#FF7A45] text-[#0B0B0F]"
+                        ? "border-rc-accent-start bg-rc-accent-start text-rc-bg"
                         : "border-white/25 bg-transparent"
                     )}
                   >
@@ -265,7 +265,7 @@ export function CleanupPanel() {
                           "rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider",
                           item.kind === "pause"
                             ? "bg-rc-warning/15 text-rc-warning"
-                            : "bg-[#FF3D77]/15 text-[#FF8FB1]"
+                            : "bg-rc-accent-end/15 text-[#FF8FB1]"
                         )}
                       >
                         {item.kind}

@@ -11,11 +11,11 @@ export function BrandLogo({ className, showBadge = false }: BrandLogoProps) {
     <Link
       href="/"
       className={cn(
-        "group inline-flex items-center gap-2.5 rounded-[12px] py-1 pr-2 rc-focus-ring",
+        "group inline-flex items-center gap-2.5 rounded-rc-md py-1 pr-2 rc-focus-ring",
         className
       )}
     >
-      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-rc-gradient shadow-[var(--shadow-rc-glow)] transition-transform duration-200 group-hover:scale-105">
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-rc-md bg-rc-gradient shadow-rc-glow transition-transform duration-200 group-hover:scale-105">
         {/* Stylized 9:16 crop frame + play cut mark */}
         <svg
           width="18"

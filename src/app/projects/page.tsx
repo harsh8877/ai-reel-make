@@ -138,12 +138,12 @@ function ProjectsInner() {
                 <Link
                   key={project._id}
                   href={`/projects/${project._id}`}
-                  className="group block rounded-[20px] rc-focus-ring"
+                  className="group block rounded-rc-lg rc-focus-ring"
                 >
                   <Card variant="interactive" className="h-full space-y-5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex items-start gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-white/10 bg-rc-raised text-[#FF7A45]">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-rc-md border border-white/10 bg-rc-raised text-rc-accent-start">
                           <Film className="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div className="space-y-1">

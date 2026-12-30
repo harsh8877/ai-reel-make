@@ -11,11 +11,11 @@ export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const variantClasses: Record<SkeletonVariant, string> = {
-  text: "h-4 w-full rounded-[8px]",
-  rect: "h-24 w-full rounded-[12px]",
+  text: "h-4 w-full rounded-lg",
+  rect: "h-24 w-full rounded-rc-md",
   circle: "h-12 w-12 rounded-full",
-  card: "h-44 w-full rounded-[20px]",
-  reel: "aspect-[9/16] w-full rounded-[20px]",
+  card: "h-44 w-full rounded-rc-lg",
+  reel: "aspect-9/16 w-full rounded-rc-lg",
 };
 
 export function Skeleton({
@@ -34,7 +34,7 @@ export function Skeleton({
       aria-busy={state === "loading"}
       data-state={state}
       className={cn(
-        "border border-white/[0.04] bg-rc-raised/90",
+        "border border-white/4 bg-rc-raised/90",
         variantClasses[variant],
         shouldShimmer && "rc-shimmer",
         state === "disabled" && "opacity-35",

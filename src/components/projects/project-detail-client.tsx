@@ -112,7 +112,7 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
       <Link
         href="/projects"
-        className="inline-flex w-fit items-center gap-2 rounded-[10px] px-2 py-1 text-sm font-medium text-rc-muted transition-colors hover:bg-white/[0.05] hover:text-rc-text rc-focus-ring"
+        className="inline-flex w-fit items-center gap-2 rounded-[10px] px-2 py-1 text-sm font-medium text-rc-muted transition-colors hover:bg-white/5 hover:text-rc-text rc-focus-ring"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         <span>Back to Projects</span>
@@ -126,7 +126,7 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
           </Card>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="space-y-3 rounded-[20px] border border-rc-border bg-rc-surface p-3">
+              <div key={idx} className="space-y-3 rounded-rc-lg border border-rc-border bg-rc-surface p-3">
                 <Skeleton variant="reel" />
                 <Skeleton variant="text" className="w-4/5" />
                 <Skeleton variant="text" className="h-3 w-2/3" />
@@ -138,7 +138,7 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
 
       {loadStatus === "error" && (
         <Card padding="lg" className="mx-auto max-w-2xl py-16 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[16px] border border-rc-danger/30 bg-rc-danger/10 text-rc-danger">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-rc-danger/30 bg-rc-danger/10 text-rc-danger">
             <AlertCircle className="h-7 w-7" aria-hidden="true" />
           </div>
           <h1 className="mt-5 font-heading text-2xl font-semibold text-rc-text">
@@ -164,12 +164,12 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
         <>
           <Card padding="lg" className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[12px] border border-white/10 bg-rc-raised text-[#FF7A45]">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-rc-md border border-white/10 bg-rc-raised text-rc-accent-start">
                 <Film className="h-6 w-6" aria-hidden="true" />
               </div>
               <div className="min-w-0 space-y-1.5">
                 <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-rc-raised px-2.5 py-0.5 text-[11px] font-medium text-rc-muted">
-                  <Sparkles className="h-3 w-3 text-[#FF7A45]" aria-hidden="true" />
+                  <Sparkles className="h-3 w-3 text-rc-accent-start" aria-hidden="true" />
                   {clips.length} reel{clips.length === 1 ? "" : "s"}
                 </span>
                 <h1 className="truncate font-heading text-2xl font-bold tracking-[-0.025em] text-rc-text sm:text-3xl">
@@ -301,10 +301,10 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
                 poster={previewClip.thumbnailUrl ?? undefined}
                 controls
                 playsInline
-                className="aspect-[9/16] w-full max-w-[280px] rounded-[16px] border border-white/15 bg-black shadow-[var(--shadow-rc-lg)]"
+                className="aspect-9/16 w-full max-w-70 rounded-2xl border border-white/15 bg-black shadow-rc-lg"
               />
             ) : (
-              <div className="flex aspect-[9/16] w-full max-w-[260px] items-center justify-center rounded-[16px] border border-white/10 bg-rc-bg text-center text-xs text-rc-muted p-6">
+              <div className="flex aspect-9/16 w-full max-w-65 items-center justify-center rounded-2xl border border-white/10 bg-rc-bg text-center text-xs text-rc-muted p-6">
                 Signed video URL is unavailable for this clip.
               </div>
             )}
@@ -337,7 +337,7 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
         }
       >
         {deleteTarget && (
-          <div className="rounded-[12px] border border-rc-border bg-rc-bg/70 p-4 text-sm">
+          <div className="rounded-rc-md border border-rc-border bg-rc-bg/70 p-4 text-sm">
             <p className="font-heading font-semibold text-rc-text">{deleteTarget.title}</p>
             <p className="mt-1 font-mono text-xs tabular-nums text-rc-muted">
               {formatDuration(deleteTarget.durationSec)} · {formatDuration(deleteTarget.startSec)} –{" "}
