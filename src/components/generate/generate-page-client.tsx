@@ -19,7 +19,8 @@ import {
   X,
 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
-import { AuthGate } from "@/components/auth/auth-gate";
+import { AuthForm } from "@/components/auth/auth-form";
+import { useAuthStore } from "@/stores/auth-store";
 import {
   Button,
   Card,
@@ -64,29 +65,41 @@ const IMAGE_ASPECTS: Array<{ id: ImageAspectRatio; label: string }> = [
 const ALLOWED_REF_MIMES = ["image/png", "image/jpeg", "image/webp"] as const;
 type AllowedRefMime = (typeof ALLOWED_REF_MIMES)[number];
 
+const PUBLIC_META_PREVIEW = {
+  models: {
+    video: "gemini-omni-1.2-flash",
+    image: "gemini-3.1-flash-image",
+  },
+  pricing: {
+    videoPerSecUsd: 0.07,
+    imagePerUnitUsd: 0.067,
+    videoEstimates: { "4": 0.28, "6": 0.42, "8": 0.56 } as Record<"4" | "6" | "8", number>,
+  },
+  retentionDays: 7,
+};
+
 export function GeneratePageClient() {
   return (
     <div className="min-h-screen bg-rc-bg text-rc-text">
       <AppHeader />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-        <AuthGate
-          title="Sign in to generate AI video & images"
-          description="Continue with Google to queue text-to-video and text-to-image jobs, track daily spend limits, and access your 7-day media library."
-        >
-          <GenerateWorkspace />
-        </AuthGate>
+        <GenerateWorkspace />
       </main>
     </div>
   );
 }
 
 function GenerateWorkspace() {
+  const user = useAuthStore((s) => s.user);
+  const authLoading = useAuthStore((s) => s.loading);
+
   const [meta, setMeta] = React.useState<GenerationMetaResponse | null>(null);
   const [items, setItems] = React.useState<ApiGeneration[]>([]);
   const [activeJobId, setActiveJobId] = React.useState<string | null>(null);
   const [queuePosition, setQueuePosition] = React.useState<number | null>(null);
-  const [loadState, setLoadState] = React.useState<"loading" | "ready" | "error">("loading");
+  const [loadState, setLoadState] = React.useState<"loading" | "ready" | "error">("ready");
   const [loadError, setLoadError] = React.useState("");
+  const [authModalOpen, setAuthModalOpen] = React.useState(false);
 
   // Form state
   const [mode, setMode] = React.useState<GenerationType>("video");
@@ -129,7 +142,15 @@ function GenerateWorkspace() {
     };
   }, [refPreviewUrl]);
 
-  const loadAll = React.useCallback(async () => {
+  const loadAll = React.useCallback(async (isManualRetry = false) => {
+    if (!user) {
+      setMeta(null);
+      setItems([]);
+      setActiveJobId(null);
+      setQueuePosition(null);
+      setLoadState("ready");
+      return;
+    }
     setLoadState("loading");
     setLoadError("");
     try {
@@ -142,15 +163,24 @@ function GenerateWorkspace() {
       setActiveJobId(listRes.activeJobId ?? metaRes.activeJobId);
       setQueuePosition(listRes.queuePosition);
       setLoadState("ready");
+      if (isManualRetry) {
+        toast.success("Connected", "Backend API server is online.");
+      }
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load generator.");
+      const msg = err instanceof Error ? err.message : "Failed to load generator.";
+      setLoadError(msg);
       setLoadState("error");
+      if (isManualRetry) {
+        toast.error("Still offline", msg);
+      }
     }
-  }, []);
+  }, [user]);
 
   React.useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    if (!authLoading) {
+      void loadAll();
+    }
+  }, [authLoading, loadAll]);
 
   // Poll the active queued/processing generation job
   React.useEffect(() => {
@@ -239,12 +269,13 @@ function GenerateWorkspace() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const pricingMeta = meta ?? PUBLIC_META_PREVIEW;
+
   const estimatedCostUsd = React.useMemo(() => {
-    if (!meta) return mode === "video" ? 0.1 * videoDuration : 0.067;
     return mode === "video"
-      ? meta.pricing.videoEstimates[String(videoDuration) as "4" | "6" | "8"]
-      : meta.pricing.imagePerUnitUsd;
-  }, [meta, mode, videoDuration]);
+      ? pricingMeta.pricing.videoEstimates[String(videoDuration) as "4" | "6" | "8"]
+      : pricingMeta.pricing.imagePerUnitUsd;
+  }, [pricingMeta, mode, videoDuration]);
 
   const activeItem = items.find((i) => i._id === activeJobId) ?? null;
 
@@ -253,6 +284,11 @@ function GenerateWorkspace() {
     const trimmed = prompt.trim();
     if (trimmed.length < 3) {
       setSubmitError("Enter a descriptive prompt (at least 3 characters).");
+      return;
+    }
+
+    if (!user) {
+      setAuthModalOpen(true);
       return;
     }
 
@@ -355,54 +391,43 @@ function GenerateWorkspace() {
     }
   };
 
-  if (loadState === "loading") {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-28 w-full rounded-rc-lg" />
-        <Skeleton className="h-80 w-full rounded-rc-lg" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-72 rounded-rc-lg" />
-          <Skeleton className="h-72 rounded-rc-lg" />
-          <Skeleton className="h-72 rounded-rc-lg" />
-        </div>
-      </div>
-    );
-  }
+  const isOffline = Boolean(user && loadState === "error");
+  const isCheckingBackend = Boolean(user && loadState === "loading");
 
-  if (loadState === "error" || !meta) {
-    return (
-      <Card padding="lg" className="mx-auto max-w-lg space-y-4 text-center">
-        <AlertCircle className="mx-auto h-9 w-9 text-rc-danger" aria-hidden="true" />
-        <h1 className="font-heading text-xl font-semibold text-rc-text">
-          Could not load /generate
-        </h1>
-        <p className="text-sm text-rc-muted">{loadError}</p>
-        <div className="pt-2">
-          <Button
-            variant="primary"
-            leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => void loadAll()}
-          >
-            Retry
-          </Button>
-        </div>
-      </Card>
-    );
-  }
+  const siteSpendPct = meta
+    ? Math.min(
+        100,
+        (meta.usage.siteSpentTodayUsd / Math.max(0.01, meta.limits.siteDailySpendLimitUsd)) * 100
+      )
+    : 0;
 
-  const userSpendPct = Math.min(
-    100,
-    (meta.usage.userSpentTodayUsd / Math.max(0.01, meta.limits.userDailySpendLimitUsd)) * 100
-  );
-  const siteSpendPct = Math.min(
-    100,
-    (meta.usage.siteSpentTodayUsd / Math.max(0.01, meta.limits.siteDailySpendLimitUsd)) * 100
-  );
+  const retentionDays = meta?.limits.retentionDays ?? PUBLIC_META_PREVIEW.retentionDays;
+  const isFreeImageMode =
+    meta?.imageProvider === "pollinations" || meta?.imageProvider === "cloudflare";
+  const isFreeVideoMode = meta?.videoProvider === "free-motion";
+  const isVideoMode = mode === "video";
+  const modeConfigured =
+    mode === "image"
+      ? (meta?.imageConfigured ?? meta?.configured)
+      : (meta?.videoConfigured ?? meta?.configured);
 
-  const canAfford =
-    meta.usage.userRemainingUsd + 0.0001 >= estimatedCostUsd &&
-    meta.usage.siteRemainingUsd + 0.0001 >= estimatedCostUsd &&
-    meta.usage.userRemainingCount > 0;
+  const modeStats = meta?.usage.byType?.[mode];
+  const modeDailyLimit =
+    modeStats?.dailyLimit ??
+    (isVideoMode ? meta?.limits.userDailyVideoLimit : meta?.limits.userDailyImageLimit) ??
+    meta?.limits.userDailyCountLimit ??
+    10;
+  const modeCountToday = modeStats?.countToday ?? 0;
+  const modeRemainingCount =
+    modeStats?.remainingCount ?? Math.max(0, modeDailyLimit - modeCountToday);
+  const modeSpentToday = modeStats?.spentTodayUsd ?? 0;
+  const filteredItems = items.filter((i) => i.type === mode);
+
+  const canAfford = meta
+    ? meta.usage.userRemainingUsd + 0.0001 >= estimatedCostUsd &&
+      meta.usage.siteRemainingUsd + 0.0001 >= estimatedCostUsd &&
+      modeRemainingCount > 0
+    : true;
 
   return (
     <div className="space-y-8">
@@ -413,28 +438,64 @@ function GenerateWorkspace() {
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             AI Generation Studio
           </div>
-          <h1 className="font-heading text-3xl font-bold tracking-[-0.025em] text-rc-text sm:text-4xl">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-rc-text sm:text-4xl">
             Generate video &amp; images
           </h1>
           <p className="max-w-2xl text-sm text-rc-muted">
-            Create 4, 6, or 8 second B-roll clips ({meta.models.video}) and custom overlays (
-            {meta.models.image}). One active job per user, strict daily spend caps, safety
-            filtering, and automatic {meta.limits.retentionDays}-day R2 cleanup.
+            Create 4, 6, or 8 second B-roll clips ({pricingMeta.models.video}) and custom overlays (
+            {pricingMeta.models.image}). One active job per user, strict daily spend caps, safety
+            filtering, and automatic {retentionDays}-day cloud cleanup.
           </p>
         </div>
 
-        <Button
-          size="sm"
-          variant="secondary"
-          leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={() => void loadAll()}
-        >
-          Refresh
-        </Button>
+        {user ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            isLoading={isCheckingBackend}
+            loadingText="Refreshing…"
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => void loadAll(true)}
+          >
+            Refresh
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => setAuthModalOpen(true)}
+          >
+            Sign in to generate
+          </Button>
+        )}
       </div>
 
-      {/* Missing API key notice */}
-      {!meta.configured && (
+      {/* Backend unreachable banner (keeps composer visible, disables submit honestly) */}
+      {isOffline && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-rc-danger/35 bg-rc-danger/10 p-4 text-sm text-rc-danger sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">Backend API server is offline</p>
+              <p className="text-xs text-red-200/85">{loadError}</p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            isLoading={isCheckingBackend}
+            loadingText="Retrying…"
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => void loadAll(true)}
+            className="shrink-0"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Missing API key notice (signed-in only, from live server meta) */}
+      {meta && !meta.configured && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
@@ -448,25 +509,40 @@ function GenerateWorkspace() {
         </div>
       )}
 
-      {/* Live Spend & Limits Bar */}
+      {/* Live Spend & Limits Bar (scoped to active tab: Video vs Image) */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card padding="md" className="space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-rc-muted">
               <Wallet className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
-              Your daily spend
+              {isVideoMode ? "Your daily video usage" : "Your daily image usage"}
             </span>
             <span className="font-mono tabular-nums text-rc-text">
-              ${meta.usage.userSpentTodayUsd.toFixed(2)} / $
-              {meta.limits.userDailySpendLimitUsd.toFixed(2)}
+              {meta
+                ? (isVideoMode && isFreeVideoMode) || (!isVideoMode && isFreeImageMode)
+                  ? `${modeCountToday} / ${modeDailyLimit} ${isVideoMode ? "videos" : "images"}`
+                  : `$${modeSpentToday.toFixed(2)} / $${meta.limits.userDailySpendLimitUsd.toFixed(2)}`
+                : isOffline
+                  ? "Offline"
+                  : isCheckingBackend
+                    ? "Loading…"
+                    : "Sign in to view"}
             </span>
           </div>
           <ProgressBar
-            value={userSpendPct}
-            variant={userSpendPct >= 90 ? "warning" : "accent"}
+            value={
+              meta
+                ? Math.min(100, (modeCountToday / Math.max(1, modeDailyLimit)) * 100)
+                : 0
+            }
+            variant={modeRemainingCount <= 1 && meta ? "warning" : "accent"}
           />
           <p className="text-[11px] text-rc-muted">
-            {meta.usage.userRemainingCount} of {meta.limits.userDailyCountLimit} runs left today
+            {meta
+              ? `${modeRemainingCount} of ${modeDailyLimit} ${isVideoMode ? "videos" : "images"} left today`
+              : isOffline
+                ? "Start backend API to view live usage"
+                : "10 images + 10 videos daily · resets at 00:00 UTC"}
           </p>
         </Card>
 
@@ -477,7 +553,7 @@ function GenerateWorkspace() {
               Site-wide daily pool
             </span>
             <span className="font-mono tabular-nums text-rc-text">
-              ${meta.usage.siteRemainingUsd.toFixed(2)} left
+              {meta ? `$${meta.usage.siteRemainingUsd.toFixed(2)} left` : "Protected pool"}
             </span>
           </div>
           <ProgressBar
@@ -485,26 +561,38 @@ function GenerateWorkspace() {
             variant={siteSpendPct >= 90 ? "warning" : "success"}
           />
           <p className="text-[11px] text-rc-muted">
-            Cap ${meta.limits.siteDailySpendLimitUsd.toFixed(2)}/day · Resets at 00:00 UTC
+            {meta
+              ? `Cap $${meta.limits.siteDailySpendLimitUsd.toFixed(2)}/day · Resets at 00:00 UTC`
+              : "Strict server-enforced spend caps · Resets at 00:00 UTC"}
           </p>
         </Card>
 
         <Card padding="md" className="flex flex-col justify-between gap-2 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-rc-muted">Official pricing</span>
+            <span className="font-medium text-rc-muted">
+              {isVideoMode ? "Video pricing" : "Image pricing"}
+            </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-rc-raised px-2 py-0.5 text-[10px] text-rc-muted">
               <Clock className="h-3 w-3" aria-hidden="true" />
-              {meta.limits.retentionDays}-day TTL
+              {retentionDays}-day TTL
             </span>
           </div>
           <div className="space-y-1 font-mono text-[11px] text-rc-text">
-            <p>
-              Video: ${meta.pricing.videoPerSecUsd.toFixed(2)}/s (4s $
-              {meta.pricing.videoEstimates["4"].toFixed(2)} · 6s $
-              {meta.pricing.videoEstimates["6"].toFixed(2)} · 8s $
-              {meta.pricing.videoEstimates["8"].toFixed(2)})
-            </p>
-            <p>Image: ${meta.pricing.imagePerUnitUsd.toFixed(3)}/image (1K)</p>
+            {isVideoMode ? (
+              <p>
+                {isFreeVideoMode
+                  ? "Free (Motion Reel · FLUX.1 + FFmpeg)"
+                  : `$${pricingMeta.pricing.videoPerSecUsd.toFixed(2)}/s (4s $${pricingMeta.pricing.videoEstimates["4"].toFixed(2)} · 6s $${pricingMeta.pricing.videoEstimates["6"].toFixed(2)} · 8s $${pricingMeta.pricing.videoEstimates["8"].toFixed(2)})`}
+              </p>
+            ) : (
+              <p>
+                {meta?.imageProvider === "cloudflare"
+                  ? "Free (Cloudflare Workers AI · FLUX.1)"
+                  : meta?.imageProvider === "pollinations"
+                    ? "Free (Pollinations.ai · sana, basic)"
+                    : `$${pricingMeta.pricing.imagePerUnitUsd.toFixed(3)}/image (1K)`}
+              </p>
+            )}
           </div>
         </Card>
       </div>
@@ -536,14 +624,16 @@ function GenerateWorkspace() {
           <div className="inline-flex items-center gap-2 rounded-full border border-rc-border bg-rc-bg/70 px-3 py-1.5 text-xs">
             <span className="text-rc-muted">Estimated cost</span>
             <span className="font-mono font-semibold text-rc-text">
-              ${estimatedCostUsd.toFixed(3)}
+              {(mode === "image" && isFreeImageMode) || (mode === "video" && isFreeVideoMode)
+                ? "Free ($0.00)"
+                : `$${estimatedCostUsd.toFixed(3)}`}
             </span>
           </div>
         </div>
 
         {/* Active job banner */}
         {activeItem && (
-          <div className="space-y-2.5 rounded-[14px] border border-rc-accent-start/35 bg-rc-accent-start/[0.08] p-4">
+          <div className="space-y-2.5 rounded-[14px] border border-rc-accent-start/35 bg-rc-accent-start/8 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-2 font-semibold text-white">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
@@ -599,7 +689,7 @@ function GenerateWorkspace() {
                 <span className="text-xs font-medium text-rc-muted">Duration</span>
                 <div className="grid grid-cols-3 gap-2">
                   {VIDEO_DURATIONS.map((sec) => {
-                    const est = meta.pricing.videoEstimates[String(sec) as "4" | "6" | "8"];
+                    const est = pricingMeta.pricing.videoEstimates[String(sec) as "4" | "6" | "8"];
                     const active = videoDuration === sec;
                     return (
                       <button
@@ -614,7 +704,9 @@ function GenerateWorkspace() {
                         )}
                       >
                         <div className="font-heading text-sm font-semibold">{sec}s</div>
-                        <div className="font-mono text-[10px] opacity-80">${est.toFixed(2)}</div>
+                        <div className="font-mono text-[10px] opacity-80">
+                          {isFreeVideoMode ? "Free" : `$${est.toFixed(2)}`}
+                        </div>
                       </button>
                     );
                   })}
@@ -719,7 +811,7 @@ function GenerateWorkspace() {
                       e.preventDefault();
                       handleSelectReferenceFile(e.dataTransfer.files?.[0] ?? null);
                     }}
-                    className="flex h-[66px] w-full items-center justify-center gap-2 rounded-rc-md border border-dashed border-white/15 bg-rc-bg/40 px-4 text-xs text-rc-muted transition-colors hover:border-rc-accent-start/50 hover:text-rc-text rc-focus-ring"
+                    className="flex h-16.5 w-full items-center justify-center gap-2 rounded-rc-md border border-dashed border-white/15 bg-rc-bg/40 px-4 text-xs text-rc-muted transition-colors hover:border-rc-accent-start/50 hover:text-rc-text rc-focus-ring"
                   >
                     <Upload className="h-4 w-4 text-rc-accent-start" aria-hidden="true" />
                     <span>Upload PNG, JPEG, or WebP (max 10 MB)</span>
@@ -743,51 +835,200 @@ function GenerateWorkspace() {
             <Button
               type="submit"
               variant="primary"
-              disabled={!meta.configured || Boolean(activeJobId) || !canAfford}
+              disabled={
+                Boolean(user) &&
+                (isOffline || isCheckingBackend || !modeConfigured || Boolean(activeJobId) || !canAfford)
+              }
               isLoading={isSubmitting}
               loadingText={mode === "image" && refFile ? "Uploading & queuing…" : "Queuing…"}
               leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
             >
-              {activeJobId
-                ? "Job in progress (1 max)"
-                : !canAfford
-                  ? "Daily limit reached"
-                  : mode === "video"
-                    ? `Generate ${videoDuration}s Video`
-                    : "Generate Image"}
+              {!user
+                ? mode === "video"
+                  ? `Sign in to generate ${videoDuration}s Video`
+                  : "Sign in to generate Image"
+                : isOffline
+                  ? "Backend offline"
+                  : isCheckingBackend
+                    ? "Connecting…"
+                    : activeJobId
+                      ? "Job in progress (1 max)"
+                      : !canAfford
+                        ? "Daily limit reached"
+                        : mode === "video"
+                          ? `Generate ${videoDuration}s Video`
+                          : "Generate Image"}
             </Button>
           </div>
         </form>
       </Card>
 
-      {/* 7-Day Library */}
+      {/* Prompt Formula & Examples Gallery */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-heading text-xl font-semibold text-rc-text">
-              Your library ({items.length})
+              Prompt ideas (click to try)
             </h2>
             <p className="text-xs text-rc-muted">
-              Generated files are stored on Cloudflare R2 and automatically deleted after{" "}
-              {meta.limits.retentionDays} days.
+              Formula: <span className="text-rc-text font-medium">Subject + Action + Setting + Lighting + Camera move</span>
             </p>
           </div>
         </div>
 
-        {items.length === 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {(
+            [
+              {
+                type: "video" as const,
+                aspect: "9:16" as const,
+                duration: 6 as const,
+                tag: "Vertical B-Roll · 6s",
+                prompt:
+                  "Slow dolly-in close-up of rain droplets sliding down a glowing neon coffee shop window at dusk, warm amber interior bokeh, shallow depth of field, cinematic film look",
+              },
+              {
+                type: "video" as const,
+                aspect: "16:9" as const,
+                duration: 8 as const,
+                tag: "Landscape Establishing · 8s",
+                prompt:
+                  "Sweeping drone shot gliding above a misty pine valley at golden sunrise, sunbeams piercing low fog, calm epic pacing, natural cinematic colour grade",
+              },
+              {
+                type: "video" as const,
+                aspect: "9:16" as const,
+                duration: 4 as const,
+                tag: "Product Hook · 4s",
+                prompt:
+                  "High-speed macro shot of a matte black wristwatch struck by a crisp splash of crystal water against a dark studio backdrop, rim lighting, subtle camera push",
+              },
+              {
+                type: "image" as const,
+                aspect: "9:16" as const,
+                tag: "Reel Cover BG · 9:16",
+                prompt:
+                  "Minimalist dark studio desk with warm coral and magenta rim lighting, clean negative space in the upper half for bold typography, editorial photography",
+              },
+              {
+                type: "image" as const,
+                aspect: "1:1" as const,
+                tag: "Editorial Portrait · 1:1",
+                prompt:
+                  "Clean studio portrait in sculptural minimalist attire against a deep matte slate backdrop, soft directional key light, crisp skin texture, magazine grade",
+              },
+              {
+                type: "image" as const,
+                aspect: "16:9" as const,
+                tag: "Thumbnail Art · 16:9",
+                prompt:
+                  "Futuristic sunlit glass workspace overlooking mountains at sunset, sleek laptop silhouette, soft atmospheric haze, ultra crisp architectural photography",
+              },
+            ] as const
+          )
+            .filter((ex) => ex.type === mode)
+            .map((ex) => (
+            <button
+              key={ex.prompt}
+              type="button"
+              onClick={() => {
+                setMode(ex.type);
+                if (ex.type === "video") {
+                  setVideoAspect(ex.aspect);
+                  setVideoDuration(ex.duration);
+                } else {
+                  setImageAspect(ex.aspect);
+                }
+                setPrompt(ex.prompt);
+                setSubmitError(null);
+                window.scrollTo({ top: 180, behavior: "smooth" });
+              }}
+              className="group rounded-2xl border border-rc-border bg-rc-surface p-4 text-left transition-colors hover:border-rc-accent-start/50 hover:bg-rc-raised rc-focus-ring"
+            >
+              <div className="mb-2 flex items-center justify-between text-[10px] font-mono font-semibold uppercase tracking-wider text-rc-accent-start">
+                <span>{ex.tag}</span>
+                <span className="text-rc-muted group-hover:text-rc-text">Use →</span>
+              </div>
+              <p className="line-clamp-3 text-xs leading-relaxed text-rc-muted group-hover:text-rc-text">
+                {ex.prompt}
+              </p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 7-Day Library (filtered by active tab: Videos vs Images) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-rc-text">
+              {isVideoMode
+                ? `Your videos (${filteredItems.length})`
+                : `Your images (${filteredItems.length})`}
+            </h2>
+            <p className="text-xs text-rc-muted">
+              Generated {isVideoMode ? "videos" : "images"} are stored privately in cloud storage
+              and automatically deleted after {retentionDays} days.
+            </p>
+          </div>
+        </div>
+
+        {!user ? (
+          <Card padding="lg" className="space-y-3 text-center">
+            <Sparkles className="mx-auto h-7 w-7 text-rc-accent-start" aria-hidden="true" />
+            <p className="font-heading text-base font-semibold text-rc-text">
+              Sign in to view your 7-day library
+            </p>
+            <p className="text-xs text-rc-muted">
+              Your prompt stays ready above — sign in or create a free account to queue and save
+              generated videos and images.
+            </p>
+            <div className="pt-1">
+              <Button size="sm" variant="primary" onClick={() => setAuthModalOpen(true)}>
+                Sign in / Sign up
+              </Button>
+            </div>
+          </Card>
+        ) : isCheckingBackend ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-64 rounded-rc-lg" />
+            <Skeleton className="h-64 rounded-rc-lg" />
+            <Skeleton className="h-64 rounded-rc-lg" />
+          </div>
+        ) : isOffline ? (
+          <Card padding="lg" className="space-y-3 text-center">
+            <AlertCircle className="mx-auto h-7 w-7 text-rc-danger" aria-hidden="true" />
+            <p className="font-heading text-base font-semibold text-rc-text">
+              Could not load your library
+            </p>
+            <p className="text-xs text-rc-muted">{loadError}</p>
+            <div className="pt-1">
+              <Button
+                size="sm"
+                variant="secondary"
+                isLoading={isCheckingBackend}
+                loadingText="Retrying…"
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => void loadAll(true)}
+              >
+                Retry
+              </Button>
+            </div>
+          </Card>
+        ) : filteredItems.length === 0 ? (
           <Card padding="lg" className="text-center">
             <Sparkles className="mx-auto mb-3 h-7 w-7 text-rc-muted" aria-hidden="true" />
             <p className="font-heading text-base font-semibold text-rc-text">
-              Nothing generated yet
+              {isVideoMode ? "No videos generated yet" : "No images generated yet"}
             </p>
             <p className="mt-1 text-xs text-rc-muted">
-              Your generated 4/6/8s videos and images will appear here for{" "}
-              {meta.limits.retentionDays} days.
+              Your generated {isVideoMode ? "4/6/8s videos" : "images"} will appear here for{" "}
+              {retentionDays} days.
             </p>
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((item) => (
+            {filteredItems.map((item) => (
               <Card
                 key={item._id}
                 padding="none"
@@ -940,6 +1181,25 @@ function GenerateWorkspace() {
         <p className="text-xs leading-relaxed text-rc-muted">
           {deleteTarget?.prompt}
         </p>
+      </Modal>
+
+      {/* Sign In / Sign Up Modal (triggered only when signed-out visitor clicks Generate) */}
+      <Modal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        size="md"
+        className="max-w-md"
+        hideCloseButton={false}
+      >
+        <AuthForm
+          embedded
+          title="Sign in to generate"
+          description="Your prompt is saved — sign in or create a free account to run it."
+          onSuccess={() => {
+            setAuthModalOpen(false);
+            toast.success("Signed in!", "Click Generate to run your prompt.");
+          }}
+        />
       </Modal>
     </div>
   );

@@ -110,8 +110,9 @@ generationRouter.get(
     const authUser = req.authUser!;
     const userId = authUser.userId.toString();
 
+    const dayKey = getUtcDayKey();
     const [usage, activeJob] = await Promise.all([
-      getDailyUsageSnapshot(userId),
+      getDailyUsageSnapshot(userId, dayKey),
       Generation.findOne({
         userId: authUser.userId,
         status: { $in: ["queued", "processing"] },
@@ -120,24 +121,43 @@ generationRouter.get(
         .lean(),
     ]);
 
+    const isCloudflareImage = env.IMAGE_PROVIDER === "cloudflare";
+    const isPollinationsImage = env.IMAGE_PROVIDER === "pollinations";
+    const isFreeImage = isCloudflareImage || isPollinationsImage;
+    const isFreeVideo = env.VIDEO_PROVIDER === "free-motion";
+    const imageConfigured = isCloudflareImage
+      ? Boolean(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN)
+      : isPollinationsImage || Boolean(env.GEMINI_API_KEY);
+    const videoConfigured = isFreeVideo || Boolean(env.GEMINI_API_KEY);
+
     res.json({
-      configured: Boolean(env.GEMINI_API_KEY),
+      configured: imageConfigured || videoConfigured,
+      imageConfigured,
+      videoConfigured,
+      imageProvider: env.IMAGE_PROVIDER,
+      videoProvider: env.VIDEO_PROVIDER,
       models: {
-        video: env.GEMINI_VIDEO_MODEL,
-        image: env.GEMINI_IMAGE_MODEL,
+        video: isFreeVideo ? "free-motion (FLUX.1 + FFmpeg)" : env.GEMINI_VIDEO_MODEL,
+        image: isCloudflareImage
+          ? env.CLOUDFLARE_IMAGE_MODEL
+          : isPollinationsImage
+            ? "pollinations/sana (free)"
+            : env.GEMINI_IMAGE_MODEL,
       },
       pricing: {
-        videoPerSecUsd: env.GEN_VIDEO_COST_PER_SEC_USD,
-        imagePerUnitUsd: env.GEN_IMAGE_COST_USD,
+        videoPerSecUsd: isFreeVideo ? 0 : env.GEN_VIDEO_COST_PER_SEC_USD,
+        imagePerUnitUsd: isFreeImage ? 0 : env.GEN_IMAGE_COST_USD,
         videoEstimates: {
-          "4": roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 4),
-          "6": roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 6),
-          "8": roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 8),
+          "4": isFreeVideo ? 0 : roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 4),
+          "6": isFreeVideo ? 0 : roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 6),
+          "8": isFreeVideo ? 0 : roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * 8),
         },
       },
       limits: {
         userDailySpendLimitUsd: env.GEN_USER_DAILY_SPEND_LIMIT_USD,
         userDailyCountLimit: env.GEN_USER_DAILY_COUNT_LIMIT,
+        userDailyImageLimit: env.GEN_USER_DAILY_IMAGE_LIMIT,
+        userDailyVideoLimit: env.GEN_USER_DAILY_VIDEO_LIMIT,
         siteDailySpendLimitUsd: env.GEN_SITE_DAILY_SPEND_LIMIT_USD,
         retentionDays: env.GEN_RETENTION_DAYS,
         oneActiveJobPerUser: true,
@@ -203,7 +223,19 @@ generationRouter.post(
     const userId = authUser.userId.toString();
     const body = req.body as z.infer<typeof createGenerationSchema>;
 
-    if (!env.GEMINI_API_KEY) {
+    const isCloudflareImage = body.type === "image" && env.IMAGE_PROVIDER === "cloudflare";
+    const isPollinationsImage = body.type === "image" && env.IMAGE_PROVIDER === "pollinations";
+    const isFreeVideo = body.type === "video" && env.VIDEO_PROVIDER === "free-motion";
+    const isFreeImage = isCloudflareImage || isPollinationsImage;
+
+    if (isCloudflareImage && (!env.CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN)) {
+      throw new AppError(
+        503,
+        "CLOUDFLARE_NOT_CONFIGURED",
+        "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not configured on the server."
+      );
+    }
+    if (!isFreeImage && !isFreeVideo && !env.GEMINI_API_KEY) {
       throw new AppError(
         503,
         "GEMINI_NOT_CONFIGURED",
@@ -259,20 +291,32 @@ generationRouter.post(
     // 4. Compute cost & deduct plan credits + reserve SpendLedger atomically
     const estimatedCostUsd =
       body.type === "video"
-        ? roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * body.durationSec)
-        : roundUsd(env.GEN_IMAGE_COST_USD);
+        ? isFreeVideo
+          ? 0
+          : roundUsd(env.GEN_VIDEO_COST_PER_SEC_USD * body.durationSec)
+        : isFreeImage
+          ? 0
+          : roundUsd(env.GEN_IMAGE_COST_USD);
 
     const creditCost =
-      body.type === "video" ? getCreditCosts().generateVideo : getCreditCosts().generateImage;
-    await consumeCredits(
-      authUser.userId,
-      creditCost,
-      body.type === "video" ? "generate a video" : "generate an image"
-    );
+      body.type === "video"
+        ? isFreeVideo
+          ? 0
+          : getCreditCosts().generateVideo
+        : isFreeImage
+          ? 0
+          : getCreditCosts().generateImage;
+    if (creditCost > 0) {
+      await consumeCredits(
+        authUser.userId,
+        creditCost,
+        body.type === "video" ? "generate a video" : "generate an image"
+      );
+    }
 
     const dayKey = getUtcDayKey();
     try {
-      await reserveDailySpend({ userId, costUsd: estimatedCostUsd, dayKey });
+      await reserveDailySpend({ userId, costUsd: estimatedCostUsd, kind: body.type, dayKey });
     } catch (err) {
       await refundCredits(authUser.userId, creditCost);
       throw err;
@@ -289,8 +333,17 @@ generationRouter.post(
         prompt: body.prompt,
         aspectRatio: body.aspectRatio,
         durationSec: body.type === "video" ? body.durationSec : undefined,
-        providerModel: body.type === "video" ? env.GEMINI_VIDEO_MODEL : env.GEMINI_IMAGE_MODEL,
-        resolution: body.type === "video" ? "720p" : "1K",
+        providerModel:
+          body.type === "video"
+            ? isFreeVideo
+              ? "free-motion (FLUX.1 + FFmpeg)"
+              : env.GEMINI_VIDEO_MODEL
+            : isCloudflareImage
+              ? env.CLOUDFLARE_IMAGE_MODEL
+              : isPollinationsImage
+                ? "pollinations/sana (free)"
+                : env.GEMINI_IMAGE_MODEL,
+        resolution: body.type === "video" ? (body.aspectRatio === "9:16" ? "1080x1920" : "1920x1080") : "1K",
         dayKey,
         estimatedCostUsd,
         actualCostUsd: 0,
@@ -307,7 +360,7 @@ generationRouter.post(
       });
     } catch (err: unknown) {
       await Promise.all([
-        releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey }),
+        releaseDailySpend({ userId, costUsd: estimatedCostUsd, kind: body.type, dayKey }),
         refundCredits(authUser.userId, creditCost),
       ]);
       // Handle MongoDB partial unique index race cleanly
@@ -331,7 +384,7 @@ generationRouter.post(
       res.status(202).json({ generation: signed, queuePosition });
     } catch (err) {
       await Promise.all([
-        releaseDailySpend({ userId, costUsd: estimatedCostUsd, dayKey }),
+        releaseDailySpend({ userId, costUsd: estimatedCostUsd, kind: body.type, dayKey }),
         refundCredits(authUser.userId, creditCost),
       ]);
       await Generation.updateOne(

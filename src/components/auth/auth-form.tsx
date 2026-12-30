@@ -20,6 +20,7 @@ interface AuthFormProps {
   title?: string;
   description?: string;
   initialMode?: "signin" | "signup";
+  embedded?: boolean;
   onSuccess?: () => void;
 }
 
@@ -27,6 +28,7 @@ export function AuthForm({
   title,
   description,
   initialMode = "signin",
+  embedded = false,
   onSuccess,
 }: AuthFormProps) {
   const configured = useAuthStore((s) => s.configured);
@@ -146,8 +148,8 @@ export function AuthForm({
         : description ??
           "Sign in with your email and password, or continue with Google.";
 
-  return (
-    <Card padding="lg" className="w-full space-y-5">
+  const content = (
+    <div className="w-full space-y-5">
       {/* Header */}
       <div className="space-y-3 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rc-gradient text-white shadow-rc-glow">
@@ -394,6 +396,14 @@ export function AuthForm({
           </Button>
         </>
       )}
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Card padding="lg" className="w-full">
+      {content}
     </Card>
   );
 }

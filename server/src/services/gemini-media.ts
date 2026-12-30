@@ -16,6 +16,16 @@ function getBaseUrl(): string {
   return env.GEMINI_API_BASE_URL.replace(/\/+$/, "");
 }
 
+function formatGeminiError(label: string, status: number, errText: string): string {
+  if (status === 429) {
+    if (/free_tier.*limit:\s*0|limit:\s*0.*free_tier/i.test(errText)) {
+      return `${label} quota is 0 on Google AI Studio Free Tier. Enable billing in Google AI Studio (https://aistudio.google.com) for this API key to run live generation.`;
+    }
+    return `${label} rate limit or quota exceeded (429). Please check your plan and billing in Google AI Studio (https://aistudio.google.com/rate-limit).`;
+  }
+  return `${label} failed (${status}): ${errText.slice(0, 300)}`;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Official Veo 3.1 Video Generation (`:predictLongRunning`)                  */
 /* -------------------------------------------------------------------------- */
@@ -48,6 +58,81 @@ export async function generateVideoWithVeo(params: {
   const model = env.GEMINI_VIDEO_MODEL;
   const resolution = "720p";
 
+  // Official Gemini Omni 1.2 Flash route via Interactions API (`POST /v1beta/interactions`)
+  if (model.startsWith("gemini-omni-")) {
+    await params.onProgress?.(15, `Submitting prompt to ${model} (Interactions API)…`);
+    const interRes = await fetch(`${baseUrl}/interactions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        model,
+        input: params.prompt,
+        response_format: {
+          type: "video",
+          duration: `${params.durationSec}s`,
+          aspect_ratio: params.aspectRatio,
+          resolution,
+        },
+        store: true,
+      }),
+    });
+
+    if (!interRes.ok) {
+      const errText = await interRes.text().catch(() => "");
+      if (/safety|policy|blocked|prohibited/i.test(errText)) {
+        throw new SafetyBlockedError(
+          "PROVIDER_SAFETY_BLOCK",
+          "Video prompt was blocked by Google safety filters."
+        );
+      }
+      throw new Error(formatGeminiError("Gemini Omni video generation", interRes.status, errText));
+    }
+
+    const interJson = (await interRes.json()) as {
+      id?: string;
+      name?: string;
+      output_video?: { data?: string; uri?: string };
+      outputs?: Array<{ type?: string; data?: string; uri?: string }>;
+    };
+    const opRef = interJson.id ?? interJson.name;
+    if (opRef) await params.onOperationStarted?.(opRef);
+
+    const directB64 =
+      interJson.output_video?.data ??
+      interJson.outputs?.find((o) => o.type === "video" && o.data)?.data;
+    const directUri =
+      interJson.output_video?.uri ??
+      interJson.outputs?.find((o) => o.type === "video" && o.uri)?.uri;
+
+    if (directB64) {
+      await params.onProgress?.(88, "Writing generated MP4…");
+      const buf = Buffer.from(directB64, "base64");
+      if (buf.length <= 0) throw new Error("Gemini Omni returned empty video bytes.");
+      await fsp.writeFile(params.outputMp4Path, buf);
+      return { model, resolution, fileSizeBytes: buf.length };
+    }
+
+    if (directUri) {
+      await params.onProgress?.(88, "Downloading generated MP4…");
+      const dl = await fetch(directUri, { headers: { "x-goog-api-key": apiKey } });
+      if (!dl.ok || !dl.body) {
+        throw new Error(`Failed to download generated Gemini Omni MP4 (${dl.status}).`);
+      }
+      await pipeline(
+        Readable.fromWeb(dl.body as Parameters<typeof Readable.fromWeb>[0]),
+        fs.createWriteStream(params.outputMp4Path)
+      );
+      const stat = await fsp.stat(params.outputMp4Path);
+      if (stat.size <= 0) throw new Error("Downloaded Gemini Omni video file is empty.");
+      return { model, resolution, fileSizeBytes: stat.size };
+    }
+
+    throw new Error("Gemini Omni completed without returning video bytes or URI.");
+  }
+
   await params.onProgress?.(10, `Submitting prompt to ${model}…`);
 
   const startRes = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}:predictLongRunning`, {
@@ -72,7 +157,7 @@ export async function generateVideoWithVeo(params: {
     if (/safety|policy|blocked|prohibited/i.test(errText)) {
       throw new SafetyBlockedError("PROVIDER_SAFETY_BLOCK", "Video prompt was blocked by Google safety filters.");
     }
-    throw new Error(`Gemini Veo start failed (${startRes.status}): ${errText.slice(0, 300)}`);
+    throw new Error(formatGeminiError("Gemini Veo video generation", startRes.status, errText));
   }
 
   const startJson = (await startRes.json()) as VeoOperationResponse;
@@ -235,7 +320,7 @@ export async function generateImageWithGemini(params: {
         "Image prompt was blocked by Google safety filters."
       );
     }
-    throw new Error(`Gemini image generation failed (${response.status}): ${errText.slice(0, 300)}`);
+    throw new Error(formatGeminiError("Gemini image generation", response.status, errText));
   }
 
   const data = (await response.json()) as GeminiContentResponse;

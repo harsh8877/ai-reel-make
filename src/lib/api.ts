@@ -82,10 +82,22 @@ async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new ApiError(
+        "NETWORK_ERROR",
+        `Cannot reach API server at ${baseUrl}. Start the backend in a separate terminal with: npm.cmd run dev:backend`,
+        { detail: err.message }
+      );
+    }
+    throw err;
+  }
 
   if (response.status === 401 && !didRetryAuth) {
     return apiFetch<T>(path, init, true);
@@ -748,6 +760,10 @@ export interface ApiGeneration {
 
 export interface GenerationMetaResponse {
   configured: boolean;
+  imageConfigured?: boolean;
+  videoConfigured?: boolean;
+  imageProvider?: "gemini" | "cloudflare" | "pollinations";
+  videoProvider?: "gemini" | "free-motion";
   models: {
     video: string;
     image: string;
@@ -760,6 +776,8 @@ export interface GenerationMetaResponse {
   limits: {
     userDailySpendLimitUsd: number;
     userDailyCountLimit: number;
+    userDailyImageLimit?: number;
+    userDailyVideoLimit?: number;
     siteDailySpendLimitUsd: number;
     retentionDays: number;
     oneActiveJobPerUser: boolean;
@@ -773,6 +791,20 @@ export interface GenerationMetaResponse {
     userRemainingCount: number;
     siteSpentTodayUsd: number;
     siteRemainingUsd: number;
+    byType?: {
+      image: {
+        countToday: number;
+        dailyLimit?: number;
+        remainingCount?: number;
+        spentTodayUsd: number;
+      };
+      video: {
+        countToday: number;
+        dailyLimit?: number;
+        remainingCount?: number;
+        spentTodayUsd: number;
+      };
+    };
   };
   activeJobId: string | null;
 }

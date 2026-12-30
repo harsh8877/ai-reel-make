@@ -20,6 +20,7 @@ import { BrandLogo } from "@/components/layout/brand-logo";
 import { Button, Card } from "@/components/ui";
 import { HeroPhonePreview } from "./hero-phone-preview";
 import { SubtitleShowcase } from "./subtitle-showcase";
+import { InteractiveEditDemo } from "./interactive-edit-demo";
 import { FaqAccordion } from "./faq-accordion";
 import { HoverLift, Reveal } from "./reveal";
 
@@ -423,6 +424,27 @@ export function LandingPage() {
                 </HoverLift>
               </Reveal>
             </div>
+          </div>
+        </section>
+
+        {/* INTERACTIVE TRY-AN-EDIT DEMO */}
+        <section id="try-edit" className="scroll-mt-20 border-t border-rc-border py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
+            <Reveal className="max-w-2xl space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FF8866]">
+                Interactive Demo
+              </p>
+              <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-4xl">
+                Direct the edit in your words
+              </h2>
+              <p className="text-[15px] leading-relaxed text-rc-muted">
+                Test subtitles, colour grades, effects, and multilingual EditDoc commands right here — no sign-in required.
+              </p>
+            </Reveal>
+
+            <Reveal delay={0.08}>
+              <InteractiveEditDemo />
+            </Reveal>
           </div>
         </section>
 

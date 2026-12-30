@@ -8,6 +8,11 @@ import { Generation } from "../models/Generation.js";
 import { releaseDailySpend } from "../models/SpendLedger.js";
 import { refundCredits } from "../services/plans.js";
 import { generateImageWithGemini, generateVideoWithVeo } from "../services/gemini-media.js";
+import {
+  generateImageWithCloudflare,
+  generateImageWithPollinations,
+} from "../services/free-image.js";
+import { generateFreeMotionVideo } from "../services/free-video.js";
 import { SafetyBlockedError } from "../services/safety-filter.js";
 import { extractThumbnailJpg } from "./ffmpeg.js";
 import type { MediaGenerationJobData } from "./queue.js";
@@ -35,8 +40,14 @@ export async function processGenerationJob(
     gen.progress = 5;
     gen.message =
       gen.type === "video"
-        ? "Preparing Veo video generation…"
-        : "Preparing Gemini image generation…";
+        ? env.VIDEO_PROVIDER === "free-motion"
+          ? "Preparing free motion reel (FLUX.1 + FFmpeg)…"
+          : "Preparing Veo video generation…"
+        : env.IMAGE_PROVIDER === "cloudflare"
+          ? "Preparing FLUX.1 image generation (Cloudflare AI)…"
+          : env.IMAGE_PROVIDER === "pollinations"
+            ? "Preparing free image generation (Pollinations.ai)…"
+            : "Preparing Gemini image generation…";
     await gen.save();
 
     const updateProgress = async (progress: number, message: string) => {
@@ -61,19 +72,28 @@ export async function processGenerationJob(
       const aspect = gen.aspectRatio === "9:16" ? "9:16" : "16:9";
       const duration = gen.durationSec === 4 || gen.durationSec === 8 ? gen.durationSec : 6;
 
-      const result = await generateVideoWithVeo({
-        prompt: gen.prompt,
-        aspectRatio: aspect,
-        durationSec: duration,
-        outputMp4Path: localMp4,
-        onOperationStarted: async (operationName) => {
-          await Generation.updateOne(
-            { _id: gen._id },
-            { $set: { providerOperationName: operationName } }
-          );
-        },
-        onProgress: updateProgress,
-      });
+      const result =
+        env.VIDEO_PROVIDER === "free-motion"
+          ? await generateFreeMotionVideo({
+              prompt: gen.prompt,
+              aspectRatio: aspect,
+              durationSec: duration,
+              outputMp4Path: localMp4,
+              onProgress: updateProgress,
+            })
+          : await generateVideoWithVeo({
+              prompt: gen.prompt,
+              aspectRatio: aspect,
+              durationSec: duration,
+              outputMp4Path: localMp4,
+              onOperationStarted: async (operationName) => {
+                await Generation.updateOne(
+                  { _id: gen._id },
+                  { $set: { providerOperationName: operationName } }
+                );
+              },
+              onProgress: updateProgress,
+            });
 
       outputKey = `generations/${userId}/${generationId}.mp4`;
       mimeType = "video/mp4";
@@ -106,14 +126,31 @@ export async function processGenerationJob(
       }
 
       const localImage = path.join(tempDir, "output.img");
-      const result = await generateImageWithGemini({
-        prompt: gen.prompt,
-        aspectRatio: gen.aspectRatio as "16:9" | "9:16" | "1:1" | "4:5",
-        referenceImagePath: localRefPath,
-        referenceImageMimeType: gen.referenceImageMimeType ?? undefined,
-        outputImagePath: localImage,
-        onProgress: updateProgress,
-      });
+      const result =
+        env.IMAGE_PROVIDER === "cloudflare"
+          ? await generateImageWithCloudflare({
+              prompt: gen.prompt,
+              aspectRatio: gen.aspectRatio as "16:9" | "9:16" | "1:1" | "4:5",
+              hasReferenceImage: Boolean(gen.referenceImageKey),
+              outputImagePath: localImage,
+              onProgress: updateProgress,
+            })
+          : env.IMAGE_PROVIDER === "pollinations"
+            ? await generateImageWithPollinations({
+                prompt: gen.prompt,
+                aspectRatio: gen.aspectRatio as "16:9" | "9:16" | "1:1" | "4:5",
+                hasReferenceImage: Boolean(gen.referenceImageKey),
+                outputImagePath: localImage,
+                onProgress: updateProgress,
+              })
+            : await generateImageWithGemini({
+                prompt: gen.prompt,
+                aspectRatio: gen.aspectRatio as "16:9" | "9:16" | "1:1" | "4:5",
+                referenceImagePath: localRefPath,
+                referenceImageMimeType: gen.referenceImageMimeType ?? undefined,
+                outputImagePath: localImage,
+                onProgress: updateProgress,
+              });
 
       const ext =
         result.mimeType === "image/jpeg"
@@ -165,6 +202,7 @@ export async function processGenerationJob(
         releaseDailySpend({
           userId,
           costUsd: gen.estimatedCostUsd,
+          kind: gen.type,
           dayKey: gen.dayKey,
         }),
         refundCredits(userId, gen.creditsCharged ?? 0),
