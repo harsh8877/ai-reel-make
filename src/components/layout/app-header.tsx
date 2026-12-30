@@ -34,8 +34,6 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const user = useAuthStore((s) => s.user);
-  const authConfigured = useAuthStore((s) => s.configured);
-  const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
   const signOutUser = useAuthStore((s) => s.signOutUser);
 
   React.useEffect(() => {
@@ -57,7 +55,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-rc-border bg-rc-bg/75 backdrop-blur-xl supports-[backdrop-filter]:bg-rc-bg/65">
+    <header className="sticky top-0 z-40 border-b border-rc-border bg-rc-bg/75 backdrop-blur-xl supports-backdrop-filter:bg-rc-bg/65">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLogo showBadge />
 
@@ -132,20 +130,15 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
               </Button>
             </div>
           ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={!authConfigured}
-              leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() =>
-                void signInWithGoogle().catch((err) =>
-                  toast.error("Sign-in failed", err instanceof Error ? err.message : undefined)
-                )
-              }
-              className="hidden sm:inline-flex"
-            >
-              Sign in
-            </Button>
+            <Link href="/login" className="hidden rounded-rc-md sm:inline-flex rc-focus-ring">
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Sign in
+              </Button>
+            </Link>
           )}
 
           {onUploadClick ? (
@@ -261,21 +254,16 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                     Sign out ({user.displayName ?? user.email})
                   </Button>
                 ) : (
-                  <Button
-                    fullWidth
-                    size="md"
-                    variant="secondary"
-                    disabled={!authConfigured}
-                    onClick={() => {
-                      setMobileOpen(false);
-                      void signInWithGoogle().catch((err) =>
-                        toast.error("Sign-in failed", err instanceof Error ? err.message : undefined)
-                      );
-                    }}
-                    leftIcon={<LogIn className="h-4 w-4" aria-hidden="true" />}
-                  >
-                    Sign in with Google
-                  </Button>
+                  <Link href="/login" onClick={() => setMobileOpen(false)} className="block">
+                    <Button
+                      fullWidth
+                      size="md"
+                      variant="secondary"
+                      leftIcon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+                    >
+                      Sign in / Sign up
+                    </Button>
+                  </Link>
                 )}
 
                 {onUploadClick ? (
