@@ -28,35 +28,43 @@ interface FfprobeJson {
 }
 
 /**
- * Runs `ffprobe` against a short-lived presigned R2 GET URL to verify duration and video stream metadata.
+ * Runs `ffprobe` against a local file path or short-lived presigned S3/R2 GET URL
+ * to verify duration and video stream metadata.
  */
-export async function probeMediaDuration(sourceUrl: string): Promise<MediaProbeResult> {
+export async function probeMediaDuration(source: string): Promise<MediaProbeResult> {
+  const isRemote = /^https?:\/\//i.test(source);
+  const args = [
+    "-v",
+    "error",
+    ...(isRemote ? ["-rw_timeout", "30000000"] : []),
+    "-print_format",
+    "json",
+    "-show_format",
+    "-show_streams",
+    source,
+  ];
+
   let stdout = "";
   try {
-    const result = await execFileAsync(
-      env.FFPROBE_PATH,
-      [
-        "-v",
-        "error",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-        sourceUrl,
-      ],
-      {
-        timeout: 20_000,
-        maxBuffer: 2 * 1024 * 1024,
-      }
-    );
+    const result = await execFileAsync(env.FFPROBE_PATH, args, {
+      timeout: isRemote ? 45_000 : 20_000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
     stdout = result.stdout;
   } catch (err) {
-    const nodeErr = err as NodeJS.ErrnoException;
+    const nodeErr = err as NodeJS.ErrnoException & { killed?: boolean };
     if (nodeErr.code === "ENOENT") {
       throw new AppError(
         500,
         "FFPROBE_MISSING",
         `ffprobe binary not found at "${env.FFPROBE_PATH}". Install ffmpeg/ffprobe or set FFPROBE_PATH.`
+      );
+    }
+    if (nodeErr.killed || nodeErr.code === "ETIMEDOUT") {
+      throw new AppError(
+        504,
+        "FFPROBE_TIMEOUT",
+        "Timed out inspecting the uploaded video over the network."
       );
     }
     throw new AppError(

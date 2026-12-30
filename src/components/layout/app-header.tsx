@@ -14,10 +14,12 @@ const SECTION_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#features", label: "Features" },
   { href: "/#captions", label: "Captions" },
+  { href: "/#colour", label: "Colour" },
   { href: "/#faq", label: "FAQ" },
 ] as const;
 
 const APP_LINKS = [
+  { href: "/skills", label: "Skills" },
   { href: "/projects", label: "Projects" },
   { href: "/generate", label: "Generate" },
   { href: "/settings", label: "Account" },
@@ -57,23 +59,23 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-rc-border bg-rc-bg/75 backdrop-blur-xl supports-backdrop-filter:bg-rc-bg/65">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <BrandLogo showBadge />
+        <BrandLogo showBadge={false} className="shrink-0" />
 
         {/* Desktop navigation */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-1 rounded-rc-md border border-rc-border bg-rc-surface/80 p-1 lg:flex"
+          className="hidden items-center gap-0.5 rounded-rc-md border border-rc-border bg-rc-surface/80 p-1 lg:flex"
         >
           {SECTION_LINKS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium text-rc-muted transition-colors hover:bg-white/6 hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2 text-[12px] font-medium text-rc-muted transition-colors hover:bg-white/6 hover:text-rc-text rc-focus-ring"
             >
               {item.label}
             </Link>
           ))}
-          <span className="mx-1 h-4 w-px bg-rc-border" aria-hidden="true" />
+          <span className="mx-0.5 h-4 w-px bg-rc-border" aria-hidden="true" />
           {APP_LINKS.map((item) => {
             const isActive = pathname.startsWith(item.href);
             return (
@@ -81,7 +83,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors rc-focus-ring",
+                  "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2 text-[12px] font-medium transition-colors rc-focus-ring",
                   isActive
                     ? "border border-white/10 bg-rc-raised text-rc-text shadow-rc-sm"
                     : "border border-transparent text-rc-muted hover:bg-white/6 hover:text-rc-text"

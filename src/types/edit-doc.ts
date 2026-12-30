@@ -223,6 +223,8 @@ export interface EditDoc {
   audioMix?: AudioMixConfig;
   /** Selected cover frame and optional overlay headline styling. */
   cover?: CoverConfig;
+  /** Optional active ReelCraft Skill artwork overlay rendered in preview & export. */
+  skillOverlay?: string | null;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

@@ -14,6 +14,7 @@ import type { EditDoc } from "@/types/edit-doc";
 import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subtitles";
 import { getEffectDefinition } from "./effects/registry";
 import { resolveCropAtFrame } from "@/lib/crop-math";
+import { SkillArtwork } from "@/components/skills/skill-artwork";
 
 export interface ReelCompositionProps {
   doc: EditDoc;
@@ -313,6 +314,20 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           </Sequence>
         );
       })}
+
+      {/* Premium Skill Artwork Overlay (matches /skills gallery & MP4 export identically) */}
+      {doc.skillOverlay && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 18,
+            pointerEvents: "none",
+          }}
+        >
+          <SkillArtwork skillId={doc.skillOverlay} frame={frame} />
+        </div>
+      )}
 
       {/* Outside Trim / Removed Segment overlay */}
       {(isOutsideTrim || isInCutGap) && (

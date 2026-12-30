@@ -21,6 +21,7 @@ import {
   Scissors,
   Sparkles,
   Undo2,
+  Wand2,
 } from "lucide-react";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { Button, Card, Modal, ProgressBar, Tabs, Tooltip, toast } from "@/components/ui";
@@ -31,6 +32,7 @@ import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
 import { CoverPanel } from "./panels/cover-panel";
+import { SkillsPanel } from "./panels/skills-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
@@ -51,7 +53,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "subtitles" | "effects" | "colour" | "cleanup" | "media" | "post";
+type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -466,6 +468,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   };
 
   const renderLeftPanelContent = (tab: LeftTabId) => {
+    if (tab === "skills") return <SkillsPanel thumbnailUrl={clip?.thumbnailUrl ?? filmstripUrls[0]} />;
     if (tab === "subtitles") return <SubtitlesPanel />;
     if (tab === "effects") {
       return (
@@ -497,8 +500,10 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   };
 
   const mobileSheetTitle =
-    mobileSheet === "subtitles"
-      ? "Subtitles"
+    mobileSheet === "skills"
+      ? "Skills"
+      : mobileSheet === "subtitles"
+        ? "Subtitles"
       : mobileSheet === "effects"
         ? "Effects"
         : mobileSheet === "colour"
@@ -622,6 +627,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           <div className="overflow-x-auto border-b border-rc-border p-2.5">
             <Tabs
               items={[
+                { id: "skills", label: "Skills", icon: <Wand2 className="h-3.5 w-3.5" /> },
                 { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
                 { id: "media", label: "Media", icon: <Music className="h-3.5 w-3.5" /> },
                 { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
@@ -687,6 +693,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-t border-rc-border bg-rc-surface px-2 py-1.5 min-[900px]:hidden">
         {(
           [
+            { id: "skills", label: "Skills", icon: Wand2 },
             { id: "subtitles", label: "Subs", icon: Captions },
             { id: "media", label: "Media", icon: Music },
             { id: "cleanup", label: "Cut", icon: Scissors },
@@ -724,6 +731,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         onClose={() => setMobileSheet(null)}
         title={mobileSheetTitle}
       >
+        {mobileSheet === "skills" && <SkillsPanel thumbnailUrl={clip?.thumbnailUrl ?? filmstripUrls[0]} />}
         {mobileSheet === "subtitles" && <SubtitlesPanel />}
         {mobileSheet === "media" && <MediaPanel />}
         {mobileSheet === "cleanup" && <CleanupPanel />}

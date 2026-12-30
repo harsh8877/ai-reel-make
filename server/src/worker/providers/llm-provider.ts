@@ -58,13 +58,63 @@ export class OpenAICompatibleMomentProvider implements MomentSelectionProvider {
     const endpoint = `${env.LLM_BASE_URL.replace(/\/+$/, "")}/chat/completions`;
     const formatted = formatTimestampedTranscript(transcript).slice(0, 32_000);
 
-    const systemPrompt = [
-      "You are an expert short-form video editor.",
-      "Select 3 to 5 self-contained, high-retention vertical reel moments from the timestamped transcript.",
-      "Each moment MUST be between 30 and 60 seconds long and start/end near complete sentences.",
-      'Respond strictly with valid JSON matching: { "moments": [{ "title": string, "start": number, "end": number, "reason": string }] }.',
-      "Do not include markdown code fences or extra commentary.",
-    ].join(" ");
+    const isShortVideo = videoDurationSec < 95;
+    const isSingleClipVideo = videoDurationSec <= 60;
+    const minCount = isSingleClipVideo ? 1 : isShortVideo ? 1 : 3;
+    const maxCount = isSingleClipVideo ? 1 : isShortVideo ? 3 : 5;
+    const minDurationSec = isSingleClipVideo
+      ? Math.max(2, Math.floor(videoDurationSec * 0.5))
+      : isShortVideo
+        ? 15
+        : 25;
+
+    const dynamicCandidateSchema = z
+      .object({
+        title: z.string().trim().min(3).max(90),
+        start: z.number().nonnegative(),
+        end: z.number().positive(),
+        reason: z.string().trim().min(5).max(240),
+      })
+      .refine((m) => m.end > m.start, {
+        message: "Moment end must be greater than start",
+      })
+      .refine((m) => m.end - m.start >= minDurationSec && m.end - m.start <= 68, {
+        message: `Moment duration should be between ${minDurationSec} and 68 seconds`,
+      });
+
+    const dynamicResponseSchema = z.object({
+      moments: z.array(dynamicCandidateSchema).min(minCount).max(maxCount),
+    });
+
+    // For very short clips with sparse/no speech, build a clean full-length reel directly
+    if (isSingleClipVideo && formatted.trim().length < 12) {
+      return [
+        {
+          title: "Full Reel Highlight",
+          start: 0,
+          end: Number(videoDurationSec.toFixed(2)),
+          reason: "Short video converted directly into a 9:16 vertical reel.",
+        },
+      ];
+    }
+
+    const systemPrompt = isSingleClipVideo
+      ? [
+          "You are an expert short-form video editor.",
+          `This is a short ${videoDurationSec.toFixed(1)}-second video.`,
+          `Return strictly 1 moment spanning the clip (start: 0, end: ${videoDurationSec.toFixed(1)}) with a catchy title and a short reason.`,
+          'Respond strictly with valid JSON matching: { "moments": [{ "title": string, "start": number, "end": number, "reason": string }] }.',
+          "Do not include markdown code fences or extra commentary.",
+        ].join(" ")
+      : [
+          "You are an expert short-form video editor.",
+          `Select ${minCount} to ${maxCount} self-contained, high-retention vertical reel moments from the timestamped transcript.`,
+          isShortVideo
+            ? "Each moment should be 15 to 60 seconds long and start/end near complete sentences."
+            : "Each moment MUST be between 30 and 60 seconds long and start/end near complete sentences.",
+          'Respond strictly with valid JSON matching: { "moments": [{ "title": string, "start": number, "end": number, "reason": string }] }.',
+          "Do not include markdown code fences or extra commentary.",
+        ].join(" ");
 
     const userPrompt = [
       `Total video duration: ${videoDurationSec.toFixed(1)} seconds.`,
@@ -113,7 +163,31 @@ export class OpenAICompatibleMomentProvider implements MomentSelectionProvider {
       throw new Error("LLM response was not valid JSON");
     }
 
-    const validated = momentsResponseSchema.parse(json);
-    return validated.moments;
+    const validated = dynamicResponseSchema.safeParse(json);
+    if (validated.success) {
+      return validated.data.moments;
+    }
+
+    // Safe fallback for short videos if the LLM slightly misses duration bounds
+    if (isSingleClipVideo) {
+      const loose = json as { moments?: Array<{ title?: string; reason?: string }> };
+      const first = loose.moments?.[0];
+      return [
+        {
+          title:
+            typeof first?.title === "string" && first.title.trim().length >= 3
+              ? first.title.trim().slice(0, 90)
+              : "Full Reel Highlight",
+          start: 0,
+          end: Number(videoDurationSec.toFixed(2)),
+          reason:
+            typeof first?.reason === "string" && first.reason.trim().length >= 5
+              ? first.reason.trim().slice(0, 240)
+              : "Short clip formatted into a ready-to-edit 9:16 vertical reel.",
+        },
+      ];
+    }
+
+    throw validated.error;
   }
 }

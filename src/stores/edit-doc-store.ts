@@ -10,6 +10,7 @@ import type {
   CropConfig,
   EditDoc,
   EffectItem,
+  EffectType,
   ImageOverlayItem,
   MarkerItem,
   SegmentItem,
@@ -201,6 +202,12 @@ interface EditDocStoreState {
   removeEffect: (id: string) => void;
   updateColour: (patch: Partial<ColourGrading>) => void;
   applyColourPreset: (preset: ColourPresetId) => void;
+  applySkill: (skill: {
+    id: string;
+    colourPreset: ColourPresetId;
+    effects: EffectType[];
+  }) => void;
+  clearSkill: () => void;
 
   undo: () => void;
   redo: () => void;
@@ -559,6 +566,45 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
         ...spec.values,
         strength: preset === "natural" ? 100 : draft.colour.strength > 0 ? draft.colour.strength : 100,
         preset,
+      },
+    }));
+  },
+
+  applySkill: (skill) => {
+    const total = get().totalFrames;
+    const spec = COLOUR_PRESETS[skill.colourPreset] ?? COLOUR_PRESETS.natural;
+    get().mutateDoc((draft) => {
+      // Remove any previously applied skill-scoped effects so switching skills stays clean
+      const nonSkillEffects = draft.effects.filter((fx) => !fx.id.startsWith("fx-skill-"));
+      const skillEffects: EffectItem[] = skill.effects.map((type, idx) => ({
+        id: `fx-skill-${skill.id}-${type}-${idx}`,
+        type,
+        from: draft.trim.from,
+        to: Math.max(draft.trim.from + 10, Math.min(draft.trim.to, total)),
+        params: {},
+      }));
+      return {
+        ...draft,
+        skillOverlay: skill.id,
+        colour: {
+          ...spec.values,
+          strength: 85,
+          preset: skill.colourPreset,
+        },
+        effects: [...nonSkillEffects, ...skillEffects],
+      };
+    });
+  },
+
+  clearSkill: () => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      skillOverlay: null,
+      effects: draft.effects.filter((fx) => !fx.id.startsWith("fx-skill-")),
+      colour: {
+        ...COLOUR_PRESETS.natural.values,
+        strength: 100,
+        preset: "natural",
       },
     }));
   },

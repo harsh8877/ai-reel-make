@@ -1,4 +1,6 @@
 import { Router } from "express";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import mongoose from "mongoose";
 import {
@@ -9,6 +11,7 @@ import {
   createPresignedReadUrl,
   createPresignedUploadUrl,
   deleteR2Object,
+  downloadR2ObjectToFile,
   headR2Object,
 } from "../config/r2.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -257,7 +260,10 @@ projectRouter.post(
     const actualSize = objectMeta.contentLength ?? 0;
 
     const rejectAndCleanup = async (status: number, code: string, message: string): Promise<never> => {
-      await deleteR2Object(project.r2Key).catch(() => undefined);
+      await Promise.allSettled([
+        deleteR2Object(project.r2Key),
+        refundCredits(authUser.userId, getCreditCosts().uploadProject),
+      ]);
       project.status = "failed";
       project.errorMessage = message;
       await project.save();
@@ -287,11 +293,27 @@ projectRouter.post(
       );
     }
 
-    // 2. Verify real video duration via ffprobe using a short-lived presigned GET URL
+    // 2. Verify real video duration via ffprobe (remote presigned URL first, local temp download fallback)
     const readUrl = await createPresignedReadUrl(project.r2Key, 300);
     let probe;
     try {
-      probe = await probeMediaDuration(readUrl);
+      try {
+        probe = await probeMediaDuration(readUrl);
+      } catch (remoteErr) {
+        // Fallback: download from S3/Supabase to temp file and run fast local ffprobe
+        // (avoids HTTP range-request timeouts on MP4 files whose moov atom is at EOF)
+        const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "rc-probe-"));
+        const ext = path.extname(project.fileName || project.r2Key) || ".mp4";
+        const tmpFile = path.join(tmpDir, `source${ext}`);
+        try {
+          await downloadR2ObjectToFile(project.r2Key, tmpFile);
+          probe = await probeMediaDuration(tmpFile);
+        } catch (localErr) {
+          throw localErr instanceof AppError ? localErr : remoteErr;
+        } finally {
+          await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
     } catch (err) {
       const msg = err instanceof AppError ? err.message : "Could not probe uploaded video";
       await rejectAndCleanup(

@@ -65,8 +65,8 @@ export function snapMomentsToSentences(
     let start = findNearest(moment.start, starts);
     let end = findNearest(moment.end, ends);
 
-    start = Math.max(0, Math.min(start, Math.max(0, videoDurationSec - 5)));
-    end = Math.min(videoDurationSec, Math.max(start + 10, end));
+    start = Math.max(0, Math.min(start, Math.max(0, videoDurationSec - 2)));
+    end = Math.min(videoDurationSec, Math.max(start + Math.min(10, videoDurationSec), end));
 
     // Gently enforce max 60s target if snapping pushed it slightly over
     if (end - start > 60) {
@@ -83,6 +83,6 @@ export function snapMomentsToSentences(
   });
 
   return snapped
-    .filter((m) => m.end > m.start + 5)
+    .filter((m) => m.end > m.start + 2)
     .sort((a, b) => a.start - b.start);
 }

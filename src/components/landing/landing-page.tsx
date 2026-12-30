@@ -20,6 +20,8 @@ import { BrandLogo } from "@/components/layout/brand-logo";
 import { Button, Card } from "@/components/ui";
 import { HeroPhonePreview } from "./hero-phone-preview";
 import { SubtitleShowcase } from "./subtitle-showcase";
+import { ColourLooksShowcase } from "./colour-looks-showcase";
+import { SkillsShowcase } from "./skills-showcase";
 import { InteractiveEditDemo } from "./interactive-edit-demo";
 import { FaqAccordion } from "./faq-accordion";
 import { HoverLift, Reveal } from "./reveal";
@@ -465,6 +467,54 @@ export function LandingPage() {
 
             <Reveal delay={0.08}>
               <SubtitleShowcase />
+            </Reveal>
+          </div>
+        </section>
+
+        {/* COLOUR GRADING SHOWCASE ("One shot, 16 looks.") */}
+        <section id="colour" className="scroll-mt-20 border-t border-rc-border py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
+            <Reveal className="mx-auto max-w-2xl space-y-3 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FF8866]">
+                Colour Grades
+              </p>
+              <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
+                One shot,{" "}
+                <span className="bg-rc-gradient bg-clip-text font-normal italic text-transparent">
+                  16 looks.
+                </span>
+              </h2>
+              <p className="text-[15px] leading-relaxed text-rc-muted">
+                Compare the original shot with any ReelCraft grade. Choose a look, drag the split divider, and tune the intensity slider to see the exact difference.
+              </p>
+            </Reveal>
+
+            <Reveal delay={0.08}>
+              <ColourLooksShowcase />
+            </Reveal>
+          </div>
+        </section>
+
+        {/* SKILLS SHOWCASE ("See the skills.") */}
+        <section id="skills" className="scroll-mt-20 border-t border-rc-border py-20 sm:py-24">
+          <div className="mx-auto max-w-7xl space-y-10 px-4 sm:px-6 lg:px-8">
+            <Reveal className="max-w-2xl space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#FF8866]">
+                Skills
+              </p>
+              <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
+                See the{" "}
+                <span className="bg-rc-gradient bg-clip-text font-normal italic text-transparent">
+                  skills.
+                </span>
+              </h2>
+              <p className="text-[15px] leading-relaxed text-rc-muted">
+                Curated combinations of effects, framing, and colour grades ready to apply inside ReelCraft Studio.
+              </p>
+            </Reveal>
+
+            <Reveal delay={0.08}>
+              <SkillsShowcase />
             </Reveal>
           </div>
         </section>
