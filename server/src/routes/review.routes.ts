@@ -6,6 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError, asyncHandler } from "../middleware/error-handler.js";
 import { validate } from "../middleware/validate.js";
 import { Clip } from "../models/Clip.js";
+import { createNotification } from "../models/Notification.js";
 import { ReviewLink } from "../models/ReviewLink.js";
 import { objectIdSchema } from "../schemas/project.schema.js";
 
@@ -118,6 +119,16 @@ reviewRouter.post(
 
     link.comments.push(comment);
     await link.save();
+
+    const mm = Math.floor(timeSec / 60);
+    const ss = String(Math.floor(timeSec % 60)).padStart(2, "0");
+    await createNotification({
+      userId: link.userId,
+      type: "client_comment",
+      title: `Client commented at ${mm}:${ss}`,
+      message: `${body.authorName}: ${body.text.slice(0, 120)}`,
+      href: `/editor/${link.clipId.toString()}`,
+    });
 
     // Sync directly onto Clip.editDoc.markers so editors see client feedback on timeline!
     if (clip && clip.editDoc) {

@@ -4,6 +4,7 @@ import { AppError } from "../middleware/error-handler.js";
 import { Asset } from "../models/Asset.js";
 import { Clip } from "../models/Clip.js";
 import { Generation } from "../models/Generation.js";
+import { createNotification } from "../models/Notification.js";
 import { Project } from "../models/Project.js";
 import { getNextCreditCycleDate, User } from "../models/User.js";
 
@@ -128,7 +129,17 @@ export async function consumeCredits(
     );
   }
 
-  return { remainingBalance: updated.creditsBalance ?? 0 };
+  const remaining = updated.creditsBalance ?? 0;
+  if (remaining <= 5) {
+    await createNotification({
+      userId,
+      type: "credits_low",
+      title: `Credits running low (${remaining} left)`,
+      message: "Invite a creator for +20 bonus credits or upgrade to Pro in Settings.",
+      href: "/settings?tab=plans",
+    });
+  }
+  return { remainingBalance: remaining };
 }
 
 /**

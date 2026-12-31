@@ -41,6 +41,20 @@ type DragState =
       originFrame: number;
       initialFrom: number;
       initialTo: number;
+    }
+  | {
+      kind: "audio-move";
+      trackId: string;
+      originFrame: number;
+      initialFrom: number;
+      initialTo: number;
+    }
+  | {
+      kind: "image-move";
+      overlayId: string;
+      originFrame: number;
+      initialFrom: number;
+      initialTo: number;
     };
 
 function formatTimecode(frame: number, fps: number): string {
@@ -77,6 +91,56 @@ export function EditorTimeline({
   const addMarker = useEditDocStore((s) => s.addMarker);
   const removeMarker = useEditDocStore((s) => s.removeMarker);
   const updateEffect = useEditDocStore((s) => s.updateEffect);
+  const updateAudioTrack = useEditDocStore((s) => s.updateAudioTrack);
+  const updateImageOverlay = useEditDocStore((s) => s.updateImageOverlay);
+
+  // Real lazy audio waveform cache (music track -> normalized peak array)
+  const [waveforms, setWaveforms] = React.useState<Record<string, number[]>>({});
+
+  React.useEffect(() => {
+    const tracks = doc?.audioTracks ?? [];
+    for (const tr of tracks) {
+      if (!tr.url || waveforms[tr.id]) continue;
+      let cancelled = false;
+      fetch(tr.url)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then(async (buf) => {
+          if (!buf || cancelled) return;
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx();
+          const decoded = await ctx.decodeAudioData(buf);
+          await ctx.close().catch(() => undefined);
+          const ch = decoded.getChannelData(0);
+          const buckets = 48;
+          const step = Math.max(1, Math.floor(ch.length / buckets));
+          const peaks: number[] = [];
+          let max = 0.001;
+          for (let i = 0; i < buckets; i++) {
+            let sum = 0;
+            const start = i * step;
+            for (let j = start; j < Math.min(ch.length, start + step); j += 8) {
+              sum += Math.abs(ch[j] ?? 0);
+            }
+            const avg = sum / Math.max(1, step / 8);
+            peaks.push(avg);
+            if (avg > max) max = avg;
+          }
+          if (!cancelled) {
+            setWaveforms((prev) => ({
+              ...prev,
+              [tr.id]: peaks.map((p) => Math.max(0.14, p / max)),
+            }));
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.audioTracks?.length]);
 
   const trackRef = React.useRef<HTMLDivElement>(null);
   const [drag, setDrag] = React.useState<DragState | null>(null);
@@ -110,6 +174,24 @@ export function EditorTimeline({
 
       if (drag.kind === "playhead") {
         onSeek(targetFrame);
+      } else if (drag.kind === "audio-move" || drag.kind === "image-move") {
+        const delta = targetFrame - drag.originFrame;
+        const duration = Math.max(8, drag.initialTo - drag.initialFrom);
+        let nextFrom = clamp(drag.initialFrom + delta, 0, Math.max(0, safeTotal - duration));
+        // Magnetic snap to nearby beat markers
+        const beatMarkers = (doc.markers ?? []).filter((m) => m.id.startsWith("beat-"));
+        for (const bm of beatMarkers) {
+          if (Math.abs(bm.frame - nextFrom) <= 4) {
+            nextFrom = bm.frame;
+            break;
+          }
+        }
+        const nextTo = clamp(nextFrom + duration, nextFrom + 4, safeTotal);
+        if (drag.kind === "audio-move") {
+          updateAudioTrack(drag.trackId, { from: nextFrom, to: nextTo });
+        } else {
+          updateImageOverlay(drag.overlayId, { from: nextFrom, to: nextTo });
+        }
       } else {
         const delta = targetFrame - drag.originFrame;
         const duration = Math.max(10, drag.initialTo - drag.initialFrom);
@@ -634,51 +716,94 @@ export function EditorTimeline({
             })}
           </div>
 
-          {/* Audio (Music & SFX) Track */}
+          {/* Audio (Music & SFX) Track with Real Waveform & Beat-Snap Drag */}
           {(doc.audioTracks ?? []).length > 0 && (
-            <div className="relative h-5 rounded-md border border-white/5 bg-rc-bg/60">
+            <div className="relative h-7 rounded-md border border-white/5 bg-rc-bg/60">
               {(doc.audioTracks ?? []).map((track) => {
                 const left = (track.from / safeTotal) * 100;
                 const width = Math.max(1.5, ((track.to - track.from) / safeTotal) * 100);
+                const peaks = waveforms[track.id];
                 return (
-                  <button
+                  <div
                     key={track.id}
-                    type="button"
                     onClick={() => onSeek(track.from)}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const originFrame = frameFromClientX(e.clientX);
+                      setDrag({
+                        kind: "audio-move",
+                        trackId: track.id,
+                        originFrame,
+                        initialFrom: track.from,
+                        initialTo: track.to,
+                      });
+                    }}
                     style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${track.name} (${track.from}–${track.to}f · ${Math.round(track.volume * 100)}%${track.autoDuck ? " · Auto-duck" : ""})`}
+                    title={`${track.name} (${track.from}–${track.to}f · drag to move & snap to beats)`}
                     className={cn(
-                      "absolute inset-y-0.5 overflow-hidden truncate rounded-sm border px-1.5 text-[9px] font-medium",
+                      "absolute inset-y-0.5 flex cursor-grab items-center overflow-hidden rounded-sm border px-1.5 text-[9px] font-medium active:cursor-grabbing",
                       track.kind === "music"
-                        ? "border-rc-success/50 bg-rc-success/20 text-rc-success"
-                        : "border-rc-warning/50 bg-rc-warning/20 text-rc-warning"
+                        ? "border-rc-success/50 bg-rc-success/16 text-rc-success"
+                        : "border-rc-warning/50 bg-rc-warning/16 text-rc-warning"
                     )}
                   >
-                    {track.kind === "music" ? "♪ " : "⚡ "}
-                    {track.name}
-                  </button>
+                    {peaks && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 flex items-center gap-[1px] px-0.5 opacity-45"
+                      >
+                        {peaks.map((amp, i) => (
+                          <span
+                            key={i}
+                            style={{ height: `${Math.round(amp * 88)}%` }}
+                            className={cn(
+                              "flex-1 rounded-full",
+                              track.kind === "music" ? "bg-rc-success" : "bg-rc-warning"
+                            )}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <span className="relative z-10 truncate drop-shadow">
+                      {track.kind === "music" ? "♪ " : "⚡ "}
+                      {track.name}
+                    </span>
+                  </div>
                 );
               })}
             </div>
           )}
 
-          {/* Image Overlays Track */}
+          {/* Draggable Image / B-Roll Overlays Track (snaps to beats) */}
           {(doc.imageOverlays ?? []).length > 0 && (
-            <div className="relative h-5 rounded-md border border-white/5 bg-rc-bg/60">
+            <div className="relative h-6 rounded-md border border-white/5 bg-rc-bg/60">
               {(doc.imageOverlays ?? []).map((img) => {
                 const left = (img.from / safeTotal) * 100;
                 const width = Math.max(1.5, ((img.to - img.from) / safeTotal) * 100);
                 return (
-                  <button
+                  <div
                     key={img.id}
-                    type="button"
                     onClick={() => onSeek(img.from)}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const originFrame = frameFromClientX(e.clientX);
+                      setDrag({
+                        kind: "image-move",
+                        overlayId: img.id,
+                        originFrame,
+                        initialFrom: img.from,
+                        initialTo: img.to,
+                      });
+                    }}
                     style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${img.name} (${img.from}–${img.to}f)`}
-                    className="absolute inset-y-0.5 overflow-hidden truncate rounded-sm border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE]"
+                    title={`${img.name} (${img.from}–${img.to}f · drag to move & snap to beats)`}
+                    className="absolute inset-y-0.5 flex cursor-grab items-center overflow-hidden truncate rounded-sm border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE] active:cursor-grabbing"
                   >
-                    🖼 {img.name}
-                  </button>
+                    <span className="truncate">
+                      {img.brollLabel ? "🎬 " : "🖼 "}
+                      {img.name}
+                    </span>
+                  </div>
                 );
               })}
             </div>

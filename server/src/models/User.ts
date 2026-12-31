@@ -72,6 +72,22 @@ const userSchema = new Schema(
       colours: { type: [String], default: [] },
       effects: { type: [String], default: [] },
     },
+    referralCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      unique: true,
+      sparse: true,
+    },
+    referredBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
+    referralCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

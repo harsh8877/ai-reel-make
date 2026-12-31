@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { LogIn, LogOut, Menu, Upload, X } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
+import { NotificationBell } from "./notification-bell";
 import { Button, toast } from "@/components/ui";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/cn";
@@ -108,6 +109,7 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
         <div className="flex items-center gap-2">
           {user ? (
             <div className="hidden items-center gap-2 sm:flex">
+              <NotificationBell />
               <Link
                 href="/settings"
                 aria-label="Open account & billing settings"

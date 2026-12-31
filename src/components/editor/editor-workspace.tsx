@@ -16,6 +16,8 @@ import {
   Image as ImageIcon,
   Loader2,
   MessageSquare,
+  MessageSquareText,
+  Move,
   Music,
   Palette,
   Redo2,
@@ -36,10 +38,12 @@ import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
 import { CoverPanel } from "./panels/cover-panel";
+import { ClientNotesPanel } from "./panels/client-notes-panel";
 import { HookPanel } from "./panels/hook-panel";
 import { SkillsPanel } from "./panels/skills-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
+import { CanvasDragOverlay } from "./canvas-drag-overlay";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
 import {
   createOrGetReviewLink,
@@ -68,7 +72,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "hook" | "post";
+type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "hook" | "notes" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -161,6 +165,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
 
   // Before / After Split Compare Slider
   const [compareOpen, setCompareOpen] = React.useState(false);
+  const [dragEditOpen, setDragEditOpen] = React.useState(false);
   const [splitPct, setSplitPct] = React.useState(50);
   const compareRef = React.useRef<HTMLDivElement>(null);
   const beforeVideoRef = React.useRef<HTMLVideoElement>(null);
@@ -569,6 +574,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         />
       );
     }
+    if (tab === "notes" && clip) {
+      return <ClientNotesPanel clipId={clip._id} onSeek={handleSeek} />;
+    }
     if (tab === "post" && clip) {
       return (
         <CoverPanel
@@ -600,9 +608,11 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
               ? "Media & Audio"
               : mobileSheet === "hook"
                 ? "Hook Score"
-                : mobileSheet === "post"
-                  ? "Cover & Post"
-                  : "Edit Assistant";
+                : mobileSheet === "notes"
+                  ? "Client Notes"
+                  : mobileSheet === "post"
+                    ? "Cover & Post"
+                    : "Edit Assistant";
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -739,6 +749,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: "colour", label: "Tone", icon: <Palette className="h-3.5 w-3.5" /> },
                 { id: "hook", label: "Hook", icon: <Flame className="h-3.5 w-3.5" /> },
+                { id: "notes", label: "Notes", icon: <MessageSquareText className="h-3.5 w-3.5" /> },
                 { id: "post", label: "Post", icon: <ImageIcon className="h-3.5 w-3.5" /> },
               ]}
               value={leftTab}
@@ -756,22 +767,43 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         <main className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-rc-bg p-3 sm:p-5">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-25" />
 
-          {/* Before / After Split Compare Toggle */}
-          {clip.videoUrl && (
+          {/* Direct Canvas Drag & Before/After Compare Toggles */}
+          <div className="absolute right-4 top-3 z-20 flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setCompareOpen((v) => !v)}
+              onClick={() => {
+                setDragEditOpen((v) => !v);
+                if (!dragEditOpen) setCompareOpen(false);
+              }}
               className={cn(
-                "absolute right-4 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition-colors rc-focus-ring",
-                compareOpen
+                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition-colors rc-focus-ring",
+                dragEditOpen
                   ? "border-rc-accent-start/70 bg-rc-accent-start/20 text-white"
                   : "border-white/15 bg-rc-bg/75 text-rc-muted hover:text-white"
               )}
             >
-              <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {compareOpen ? "Exit Compare" : "Before / After"}
+              <Move className="h-3.5 w-3.5" aria-hidden="true" />
+              {dragEditOpen ? "Done Dragging" : "Drag Canvas"}
             </button>
-          )}
+            {clip.videoUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareOpen((v) => !v);
+                  if (!compareOpen) setDragEditOpen(false);
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition-colors rc-focus-ring",
+                  compareOpen
+                    ? "border-rc-accent-start/70 bg-rc-accent-start/20 text-white"
+                    : "border-white/15 bg-rc-bg/75 text-rc-muted hover:text-white"
+                )}
+              >
+                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {compareOpen ? "Exit Compare" : "Before / After"}
+              </button>
+            )}
+          </div>
 
           <div className="relative z-10 flex h-full max-h-full w-full items-center justify-center">
             <div
@@ -801,6 +833,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 loop
                 acknowledgeRemotionLicense
               />
+
+              {/* Interactive Direct Canvas Drag & Resize Layer */}
+              <CanvasDragOverlay active={dragEditOpen} />
 
               {/* BEFORE: Original ungraded clip clipped smoothly by splitPct */}
               {compareOpen && clip.videoUrl && (
@@ -866,6 +901,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             { id: "effects", label: "FX", icon: Sparkles },
             { id: "colour", label: "Tone", icon: Palette },
             { id: "hook", label: "Hook", icon: Flame },
+            { id: "notes", label: "Notes", icon: MessageSquareText },
             { id: "post", label: "Post", icon: ImageIcon },
             { id: "chat", label: "Chat", icon: MessageSquare },
           ] as const
@@ -917,6 +953,9 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             clip={clip}
             onClipUpdated={(updated) => setClip(updated)}
           />
+        )}
+        {mobileSheet === "notes" && clip && (
+          <ClientNotesPanel clipId={clip._id} onSeek={handleSeek} />
         )}
         {mobileSheet === "post" && clip && (
           <CoverPanel

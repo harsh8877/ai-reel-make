@@ -13,6 +13,7 @@ import { reframeClip, uploadSegmentationMask } from "@/lib/api";
 import { DEFAULT_CROP_CONFIG, resolveCropAtFrame } from "@/lib/crop-math";
 import {
   generatePersonCutoutPng,
+  runMultiSpeakerFraming,
   runSmoothedFaceTracking,
 } from "@/lib/mediapipe-vision";
 import { useEditDocStore } from "@/stores/edit-doc-store";
@@ -35,6 +36,7 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
   const updateCrop = useEditDocStore((s) => s.updateCrop);
 
   const [isTrackingFaces, setIsTrackingFaces] = React.useState(false);
+  const [isMultiSpeaker, setIsMultiSpeaker] = React.useState(false);
   const [trackProgress, setTrackProgress] = React.useState(0);
   const [isReframingBackend, setIsReframingBackend] = React.useState(false);
   const [segmentingEffectId, setSegmentingEffectId] = React.useState<string | null>(null);
@@ -96,6 +98,38 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
       );
     } finally {
       setIsTrackingFaces(false);
+      setTrackProgress(0);
+    }
+  };
+
+  const handleMultiSpeaker = async () => {
+    if (!videoUrl) {
+      toast.warning("No signed video URL", "Wait for the clip video to finish loading.");
+      return;
+    }
+    setIsMultiSpeaker(true);
+    setTrackProgress(5);
+    try {
+      const result = await runMultiSpeakerFraming({
+        videoUrl,
+        fps: doc.fps,
+        onProgress: (pct) => setTrackProgress(pct),
+      });
+      updateCrop({
+        mode: "auto-face",
+        keyframes: result.keyframes,
+      });
+      toast.success(
+        "Podcast Active Speaker ready",
+        `${result.speakerSwitches} speaker cuts · ${result.multiFaceFrames} multi-face frames detected.`
+      );
+    } catch (err) {
+      toast.error(
+        "Active speaker scan failed",
+        err instanceof Error ? err.message : "Could not analyze speakers."
+      );
+    } finally {
+      setIsMultiSpeaker(false);
       setTrackProgress(0);
     }
   };
@@ -223,6 +257,17 @@ export function EffectsPanel({ videoUrl, onClipRefreshed }: EffectsPanelProps) {
               onClick={() => void handleTrackFaces()}
             >
               Run Face Tracking
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              fullWidth
+              isLoading={isMultiSpeaker}
+              loadingText="Switching speakers…"
+              leftIcon={<UserCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => void handleMultiSpeaker()}
+            >
+              Podcast Active Speaker Cut
             </Button>
           </div>
         ) : (

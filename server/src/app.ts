@@ -20,6 +20,7 @@ import { skillRouter } from "./routes/skill.routes.js";
 import { brandKitRouter } from "./routes/brand-kit.routes.js";
 import { reviewRouter } from "./routes/review.routes.js";
 import { socialRouter } from "./routes/social.routes.js";
+import { notificationRouter } from "./routes/notification.routes.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -101,6 +102,7 @@ export function createApp(): express.Express {
   app.use("/api/brand-kits", brandKitRouter);
   app.use("/api/reviews", reviewRouter);
   app.use("/api/social-posts", socialRouter);
+  app.use("/api/notifications", notificationRouter);
 
   // 404 + central error handler
   app.use(notFoundHandler);

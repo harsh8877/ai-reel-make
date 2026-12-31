@@ -15,8 +15,10 @@ import { processReelJob } from "./processor.js";
 import { processExportJob } from "./export-processor.js";
 import { processGenerationJob } from "./generation-processor.js";
 import { cleanupExpiredExports, cleanupExpiredGenerations } from "./cleanup.js";
+import { processDueSocialPosts } from "./social-publisher.js";
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Hourly 7-day expiry sweep
+const SOCIAL_PUBLISH_INTERVAL_MS = 60 * 1000; // Every minute scheduled post publisher
 
 async function startWorker(): Promise<void> {
   await connectDatabase();
@@ -110,9 +112,25 @@ async function startWorker(): Promise<void> {
     });
   }, CLEANUP_INTERVAL_MS);
 
+  // Run per-user OAuth scheduled social post auto-publisher every 60 seconds
+  const socialTimer = setInterval(() => {
+    void processDueSocialPosts()
+      .then((stats) => {
+        if (stats.processed > 0) {
+          console.log(
+            `[social-publisher] Processed ${stats.processed} posts (published=${stats.published}, failed=${stats.failed})`
+          );
+        }
+      })
+      .catch((err) => {
+        console.error("[social-publisher] Sweep failed:", err);
+      });
+  }, SOCIAL_PUBLISH_INTERVAL_MS);
+
   const shutdown = async (signal: string) => {
     console.log(`[worker] Received ${signal}. Closing gracefully...`);
     clearInterval(cleanupTimer);
+    clearInterval(socialTimer);
     await Promise.allSettled([
       ingestWorker.close(),
       exportWorker.close(),

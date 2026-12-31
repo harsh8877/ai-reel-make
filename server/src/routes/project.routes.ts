@@ -30,6 +30,7 @@ import {
 import { Project } from "../models/Project.js";
 import { Job } from "../models/Job.js";
 import { Clip } from "../models/Clip.js";
+import { createNotification } from "../models/Notification.js";
 import { probeMediaDuration } from "../services/ffprobe.js";
 import { checkPromptSafety } from "../services/safety-filter.js";
 import {
@@ -577,6 +578,16 @@ projectRouter.post(
 
     if (chargedRefundCount > 0) {
       await refundCredits(authUser.userId, getCreditCosts().exportClip * chargedRefundCount);
+    }
+
+    if (queuedJobs.length > 0) {
+      await createNotification({
+        userId: authUser.userId,
+        type: "batch_export_ready",
+        title: `Batch export queued (${queuedJobs.length} reels)`,
+        message: `All reels in "${project.title}" are queued for ${body.aspectRatio} ${quality} export.`,
+        href: `/projects/${project._id.toString()}`,
+      });
     }
 
     res.status(202).json({

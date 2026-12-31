@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -24,6 +25,8 @@ import {
 import { AppHeader } from "@/components/layout/app-header";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { BrandKitSection } from "./brand-kit-section";
+import { SocialConnectionsSection } from "./social-connections-section";
+import { ReferralCard } from "./referral-card";
 import {
   Button,
   Card,
@@ -52,7 +55,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import type { ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type SettingsTab = "profile" | "library" | "brand" | "plans" | "history";
+type SettingsTab = "profile" | "library" | "brand" | "social" | "plans" | "history";
 
 declare global {
   interface Window {
@@ -129,6 +132,24 @@ function SettingsWorkspace() {
   const signOutUser = useAuthStore((s) => s.signOutUser);
 
   const [tab, setTab] = React.useState<SettingsTab>("profile");
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get("tab");
+    if (t === "social" || t === "brand" || t === "library" || t === "plans" || t === "history") {
+      setTab(t);
+    }
+    const connected = params.get("connected");
+    const oauthErr = params.get("error");
+    if (connected) {
+      toast.success(
+        "Social account connected",
+        `${connected === "instagram_reels" ? "Instagram Reels" : "YouTube Shorts"} is ready for auto-publishing.`
+      );
+    } else if (oauthErr) {
+      toast.error("OAuth connection failed", oauthErr.replace(/_/g, " "));
+    }
+  }, []);
   const [loadState, setLoadState] = React.useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = React.useState("");
 
@@ -416,6 +437,11 @@ function SettingsWorkspace() {
               id: "brand",
               label: "Brand Kit",
               icon: <Palette className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+            {
+              id: "social",
+              label: "Social",
+              icon: <Share2 className="h-3.5 w-3.5" aria-hidden="true" />,
             },
             {
               id: "plans",
@@ -798,6 +824,14 @@ function SettingsWorkspace() {
       {/* TAB: BRAND KIT */}
       {tab === "brand" && (
         <BrandKitSection plan={profile?.plan === "pro" ? "pro" : "free"} />
+      )}
+
+      {/* TAB: CONNECTED SOCIAL ACCOUNTS */}
+      {tab === "social" && <SocialConnectionsSection />}
+
+      {/* REFERRAL BONUS CARD ON PLANS TAB */}
+      {tab === "plans" && (
+        <ReferralCard onCreditsUpdated={() => void loadAll()} />
       )}
 
       {/* TAB 4: BILLING HISTORY */}

@@ -177,6 +177,147 @@ export async function runSmoothedFaceTracking(params: {
 }
 
 /**
+ * Multi-face Active Speaker Framing for 2-person podcasts & interviews.
+ * Detects ALL faces across sampled frames, computes lower-face (mouth/chin) motion energy
+ * between consecutive frames to identify who is speaking, and cuts/zooms smoothly onto the
+ * active speaker with hold hysteresis to prevent jittery ping-pong cutting.
+ */
+export async function runMultiSpeakerFraming(params: {
+  videoUrl: string;
+  fps?: number;
+  sampleIntervalSec?: number;
+  onProgress?: (pct: number, speakerSwitches: number) => void;
+}): Promise<{ keyframes: CropKeyframe[]; speakerSwitches: number; multiFaceFrames: number }> {
+  const fps = params.fps ?? 30;
+  const sampleIntervalSec = params.sampleIntervalSec ?? 0.35;
+
+  const [detector, video] = await Promise.all([
+    getFaceDetector(),
+    loadVideoElement(params.videoUrl),
+  ]);
+
+  const width = video.videoWidth || 1080;
+  const height = video.videoHeight || 1920;
+  const duration = Math.max(0.5, video.duration || 1);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(480, width);
+  canvas.height = Math.round((canvas.width / width) * height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error("Could not initialize canvas for multi-speaker framing.");
+  }
+
+  let prevData: Uint8ClampedArray | null = null;
+  const totalSamples = Math.max(1, Math.ceil(duration / sampleIntervalSec));
+  const keyframes: CropKeyframe[] = [];
+
+  let currentX = 0.5;
+  let currentY = 0.42;
+  let currentZoom = 1.08;
+  let activeSide: "left" | "right" | "center" = "center";
+  let lastSwitchIdx = -4;
+  let speakerSwitches = 0;
+  let multiFaceFrames = 0;
+
+  const regionEnergy = (
+    curr: Uint8ClampedArray,
+    prev: Uint8ClampedArray,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) => {
+    const startX = Math.max(0, Math.floor(x));
+    const endX = Math.min(canvas.width - 1, Math.floor(x + w));
+    const startY = Math.max(0, Math.floor(y + h * 0.5)); // lower-face mouth zone
+    const endY = Math.min(canvas.height - 1, Math.floor(y + h));
+    let diff = 0;
+    let count = 0;
+    for (let py = startY; py <= endY; py += 2) {
+      for (let px = startX; px <= endX; px += 2) {
+        const idx = (py * canvas.width + px) * 4;
+        diff +=
+          Math.abs((curr[idx] ?? 0) - (prev[idx] ?? 0)) +
+          Math.abs((curr[idx + 1] ?? 0) - (prev[idx + 1] ?? 0)) +
+          Math.abs((curr[idx + 2] ?? 0) - (prev[idx + 2] ?? 0));
+        count += 1;
+      }
+    }
+    return count > 0 ? diff / count : 0;
+  };
+
+  for (let i = 0; i < totalSamples; i++) {
+    const t = Math.min(duration - 0.05, i * sampleIntervalSec);
+    await seekVideo(video, t);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+    const detections = detector.detect(canvas).detections.filter((d) => Boolean(d.boundingBox));
+
+    if (detections.length >= 2) {
+      multiFaceFrames += 1;
+      // Sort left-to-right to represent Host (left) vs Guest (right)
+      const sorted = [...detections].sort(
+        (a, b) => (a.boundingBox?.originX ?? 0) - (b.boundingBox?.originX ?? 0)
+      );
+      const leftFace = sorted[0]!;
+      const rightFace = sorted[sorted.length - 1]!;
+      const lb = leftFace.boundingBox!;
+      const rb = rightFace.boundingBox!;
+
+      let pick = leftFace;
+      let nextSide: "left" | "right" = activeSide === "right" ? "right" : "left";
+
+      if (prevData) {
+        const leftEnergy = regionEnergy(imgData, prevData, lb.originX, lb.originY, lb.width, lb.height);
+        const rightEnergy = regionEnergy(imgData, prevData, rb.originX, rb.originY, rb.width, rb.height);
+        const energyDiff = Math.abs(leftEnergy - rightEnergy);
+
+        // Require clear motion advantage + 1.4s hold hysteresis before switching speaker
+        if (energyDiff > 2.2 && i - lastSwitchIdx >= 4) {
+          nextSide = leftEnergy >= rightEnergy ? "left" : "right";
+          if (nextSide !== activeSide && activeSide !== "center") {
+            speakerSwitches += 1;
+            lastSwitchIdx = i;
+          }
+          activeSide = nextSide;
+        }
+      }
+
+      pick = activeSide === "right" ? rightFace : leftFace;
+      const pb = pick.boundingBox!;
+      currentX = (pb.originX + pb.width / 2) / canvas.width;
+      currentY = (pb.originY + pb.height * 0.44) / canvas.height;
+      currentZoom = 1.18;
+    } else if (detections.length === 1) {
+      const box = detections[0]!.boundingBox!;
+      currentX = (box.originX + box.width / 2) / canvas.width;
+      currentY = (box.originY + box.height * 0.45) / canvas.height;
+      currentZoom = 1.04;
+      activeSide = "center";
+    }
+
+    prevData = new Uint8ClampedArray(imgData);
+
+    keyframes.push({
+      frame: Math.round(t * fps),
+      centerX: Number(Math.min(1, Math.max(0, currentX)).toFixed(4)),
+      centerY: Number(Math.min(1, Math.max(0, currentY)).toFixed(4)),
+      zoom: Number(currentZoom.toFixed(2)),
+    });
+
+    params.onProgress?.(Math.round(((i + 1) / totalSamples) * 100), speakerSwitches);
+  }
+
+  return {
+    keyframes,
+    speakerSwitches,
+    multiFaceFrames,
+  };
+}
+
+/**
  * Runs real MediaPipe Selfie Segmentation on a frame of the real clip and returns
  * a transparent foreground person cutout PNG data URL suitable for text-behind-speaker layering.
  */

@@ -9,6 +9,7 @@ import { createPresignedReadUrl, uploadFileToR2 } from "../config/r2.js";
 import { signEditDocMediaUrls } from "../services/asset-signer.js";
 import { normalizeLoudness } from "./ffmpeg.js";
 import { Clip } from "../models/Clip.js";
+import { createNotification } from "../models/Notification.js";
 import { Job } from "../models/Job.js";
 import type { ExportClipJobData } from "./queue.js";
 
@@ -221,6 +222,14 @@ export async function processExportJob(
       `Export ready. Download link and file expire in ${env.EXPORT_RETENTION_DAYS} days.`,
       { outputKey, expiresAt }
     );
+
+    await createNotification({
+      userId,
+      type: "export_ready",
+      title: "Reel export ready",
+      message: `"${clip.title}" (${aspectRatio} ${quality}) is ready to download.`,
+      href: `/editor/${clipId}`,
+    });
 
     return { outputKey, expiresAt: expiresAt.toISOString() };
   } catch (err) {

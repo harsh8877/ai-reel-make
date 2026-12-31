@@ -1678,3 +1678,98 @@ export async function postPublicReviewComment(
   }
   return json.comment as ApiReviewComment;
 }
+
+export async function resolveReviewComment(
+  token: string,
+  commentId: string,
+  resolved: boolean
+): Promise<ApiReviewComment> {
+  const data = await apiFetch<{ comment: ApiReviewComment }>(
+    `/api/reviews/${encodeURIComponent(token)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ resolved }),
+    }
+  );
+  return data.comment;
+}
+
+export interface ApiSocialConnection {
+  _id: string;
+  platform: SocialPlatform;
+  accountId: string;
+  accountLabel: string;
+  expiresAt?: string;
+  connectedAt: string;
+}
+
+export async function listSocialConnections(): Promise<{
+  connections: ApiSocialConnection[];
+  oauthConfigured: {
+    instagram_reels: boolean;
+    youtube_shorts: boolean;
+  };
+}> {
+  return apiFetch("/api/social-posts/connections");
+}
+
+export async function startSocialOAuth(
+  platform: SocialPlatform
+): Promise<{ authUrl: string; platform: SocialPlatform }> {
+  return apiFetch(`/api/social-posts/oauth/${encodeURIComponent(platform)}/start`);
+}
+
+export async function disconnectSocialPlatform(
+  platform: SocialPlatform
+): Promise<void> {
+  await apiFetch(`/api/social-posts/connections/${encodeURIComponent(platform)}`, {
+    method: "DELETE",
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Notifications & Referral Growth Loop                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface ApiNotification {
+  _id: string;
+  type: "export_ready" | "batch_export_ready" | "client_comment" | "credits_low" | "referral_bonus";
+  title: string;
+  message: string;
+  href?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export async function listNotifications(): Promise<{
+  notifications: ApiNotification[];
+  unreadCount: number;
+}> {
+  return apiFetch("/api/notifications");
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await apiFetch("/api/notifications/read-all", { method: "POST" });
+}
+
+export interface ApiReferralInfo {
+  referralCode: string;
+  invitePath: string;
+  referralCount: number;
+  bonusPerReferral: number;
+  creditsEarned: number;
+  alreadyClaimed: boolean;
+}
+
+export async function getReferralInfo(): Promise<ApiReferralInfo> {
+  return apiFetch("/api/notifications/referral");
+}
+
+export async function applyReferralCode(
+  code: string
+): Promise<{ applied: boolean; bonusCredits: number; newBalance: number }> {
+  return apiFetch("/api/notifications/referral/apply", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
