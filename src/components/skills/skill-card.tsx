@@ -6,7 +6,7 @@ import { SkillArtwork, getSkillImageFilter } from "./skill-artwork";
 import { cn } from "@/lib/cn";
 import type { SkillDefinition } from "@/lib/skills-registry";
 
-const PORTRAIT_SRC = "/images/colour-demo-portrait.jpg";
+const PORTRAIT_SRC = "/images/skills-demo-portrait.jpg";
 
 interface SkillCardProps {
   skill: SkillDefinition;
@@ -63,7 +63,7 @@ export function SkillCard({
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
       className={cn(
-        "group relative flex w-full flex-col overflow-hidden rounded-[20px] border bg-rc-surface text-left transition-all duration-200 rc-focus-ring",
+        "group relative flex w-full flex-col overflow-hidden rounded-rc-lg border bg-rc-surface text-left transition-all duration-200 rc-focus-ring",
         selected
           ? "border-rc-accent-start/90 shadow-[0_0_0_1px_rgba(255,122,69,0.55),0_18px_46px_rgba(255,61,119,0.22)]"
           : "border-rc-border hover:-translate-y-1 hover:border-white/22 hover:bg-rc-raised hover:shadow-[0_14px_34px_rgba(0,0,0,0.45)]",
@@ -71,14 +71,14 @@ export function SkillCard({
       )}
     >
       {/* Vertical 9:16 live preview stage */}
-      <div className="relative aspect-9/16 w-full overflow-hidden bg-[#08080C]">
+      <div className="relative aspect-9/16 w-full overflow-hidden bg-rc-bg">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={previewSrc || PORTRAIT_SRC}
           alt={`${skill.label} editing skill preview`}
           style={{ filter: getSkillImageFilter(skill.id) }}
           className={cn(
-            "h-full w-full object-cover transition-transform duration-500 ease-out",
+            "h-full w-full object-cover object-[50%_30%] transition-transform duration-500 ease-out",
             skill.id === "punch-breathe"
               ? "group-hover:scale-110"
               : "group-hover:scale-[1.04]"

@@ -6,7 +6,7 @@ import { Captions, Crop, Sparkles, Wand2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const PREVIEW_WORDS = ["Lead", "with", "the", "sharpest", "moment", "first."];
-const PORTRAIT_SRC = "/images/colour-demo-portrait.jpg";
+const PORTRAIT_SRC = "/images/hero-creator-portrait.jpg";
 
 const WAVEFORM_BARS = [
   24, 48, 36, 72, 92, 64, 40, 84, 58, 96, 46, 78, 32, 68, 88, 52, 42, 74, 62, 34,
@@ -146,7 +146,7 @@ export function HeroPhonePreview() {
             {/* Subtle optical tracking corner reticle around speaker face */}
             <div
               aria-hidden="true"
-              className="pointer-events-none relative mx-auto mb-auto mt-8 h-40 w-36 rounded-[18px] border border-white/15"
+              className="pointer-events-none relative mx-auto mb-auto mt-10 h-44 w-36 rounded-[18px] border border-white/15"
             >
               <span className="absolute -left-px -top-px h-4 w-4 rounded-tl-md border-l-2 border-t-2 border-rc-accent-start drop-shadow-[0_0_8px_rgba(255,122,69,0.75)]" />
               <span className="absolute -right-px -top-px h-4 w-4 rounded-tr-md border-r-2 border-t-2 border-rc-accent-start drop-shadow-[0_0_8px_rgba(255,122,69,0.75)]" />

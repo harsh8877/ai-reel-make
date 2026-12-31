@@ -164,10 +164,10 @@ export function SubtitleShowcase() {
           {/* Real studio footage blurred backdrop so legibility is judged on real video */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/images/colour-demo-portrait.jpg"
+            src="/images/hero-creator-portrait.jpg"
             alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-[50%_22%] opacity-28 blur-[10px] saturate-75"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-[50%_25%] opacity-28 blur-[10px] saturate-75"
           />
           <div
             aria-hidden="true"

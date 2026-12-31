@@ -26,7 +26,7 @@ interface DemoState {
   lastCommand: string;
 }
 
-const PORTRAIT_SRC = "/images/colour-demo-portrait.jpg";
+const PORTRAIT_SRC = "/images/skills-demo-portrait.jpg";
 
 const INITIAL_STATE: DemoState = {
   subtitle: "kinetic-glow",
@@ -236,7 +236,7 @@ export function InteractiveEditDemo() {
                 src={PORTRAIT_SRC}
                 alt="Interactive ReelCraft live edit preview"
                 draggable={false}
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_18%] transition-all duration-500 ease-out"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_32%] transition-all duration-500 ease-out"
                 style={{
                   filter: activeColour.filter,
                   transform: state.punchZoom ? "scale(1.14)" : "scale(1.02)",

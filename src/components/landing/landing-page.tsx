@@ -289,18 +289,18 @@ export function LandingPage() {
                         {/* Dimmed wide 16:9 background shot */}
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src="/images/colour-demo-portrait.jpg"
+                          src="/images/hero-creator-portrait.jpg"
                           alt=""
                           aria-hidden="true"
-                          className="pointer-events-none h-full w-full object-cover object-[50%_20%] opacity-30 blur-[1.5px] grayscale-[40%]"
+                          className="pointer-events-none h-full w-full object-cover object-[50%_26%] opacity-30 blur-[1.5px] grayscale-[40%]"
                         />
                         {/* Active crisp 9:16 crop window centered on subject */}
                         <div className="pointer-events-none absolute inset-y-0 left-1/2 w-[31.6%] -translate-x-1/2 overflow-hidden border-x-2 border-rc-accent-start shadow-[0_0_28px_rgba(255,122,69,0.35)]">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src="/images/colour-demo-portrait.jpg"
+                            src="/images/hero-creator-portrait.jpg"
                             alt="Smart 9:16 vertical crop locked on speaker"
-                            className="h-full w-full object-cover object-[50%_20%] contrast-[1.06] saturate-[1.08]"
+                            className="h-full w-full object-cover object-[50%_26%] contrast-[1.06] saturate-[1.08]"
                           />
                           <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-rc-gradient px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-white shadow-rc-glow">
                             9:16

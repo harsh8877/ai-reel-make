@@ -108,7 +108,7 @@ export function ColourLooksShowcase() {
               src={PORTRAIT_SRC}
               alt="Original ungraded studio shot"
               draggable={false}
-              className="pointer-events-none h-full w-full object-cover"
+              className="pointer-events-none h-full w-full object-cover object-[50%_20%]"
             />
 
             {/* Overlay layer: Graded frame clipped to right of splitPct */}
@@ -122,7 +122,7 @@ export function ColourLooksShowcase() {
                 alt={`Graded studio shot with ${selected.label} preset`}
                 draggable={false}
                 style={{ filter: gradedFilter }}
-                className="h-full w-full object-cover transition-[filter] duration-150"
+                className="h-full w-full object-cover object-[50%_20%] transition-[filter] duration-150"
               />
             </div>
 
