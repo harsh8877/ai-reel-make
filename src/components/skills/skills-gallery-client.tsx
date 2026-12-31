@@ -13,6 +13,7 @@ import {
   type SkillDefinition,
 } from "@/lib/skills-registry";
 import { COLOUR_PRESETS_MAP } from "@/lib/colour-registry";
+import { getSharedCustomSkill, type ApiCustomSkill } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 export function SkillsGalleryClient() {
@@ -20,6 +21,21 @@ export function SkillsGalleryClient() {
   const [category, setCategory] = React.useState<SkillCategory>("All");
   const [activeSkill, setActiveSkill] = React.useState<SkillDefinition | null>(null);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [sharedSkill, setSharedSkill] = React.useState<ApiCustomSkill | null>(null);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const token = new URLSearchParams(window.location.search).get("share");
+    if (!token) return;
+    getSharedCustomSkill(token)
+      .then(setSharedSkill)
+      .catch((err) => {
+        toast.error(
+          "Shared skill unavailable",
+          err instanceof Error ? err.message : undefined
+        );
+      });
+  }, []);
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -67,6 +83,33 @@ export function SkillsGalleryClient() {
             Every skill pairs real ReelCraft effects, colour grades, and a ready-to-use AI chat command. Click any card to preview and copy its recipe.
           </p>
         </div>
+
+        {/* Shared Custom Skill Banner (from ?share=<token>) */}
+        {sharedSkill && (
+          <Card className="flex flex-col gap-3 border-rc-accent-start/40 bg-rc-accent-start/8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF9566]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Shared Custom Skill
+              </p>
+              <h2 className="font-heading text-lg font-semibold text-rc-text">
+                {sharedSkill.name}{" "}
+                <span className="text-xs font-normal text-rc-muted">
+                  ({sharedSkill.category})
+                </span>
+              </h2>
+              <p className="text-xs text-rc-muted">
+                {sharedSkill.description ||
+                  `${sharedSkill.subtitleStyle?.preset} · ${sharedSkill.colour?.preset} · ${sharedSkill.effects?.length ?? 0} effects`}
+              </p>
+            </div>
+            <Link href="/projects">
+              <Button size="sm" variant="primary">
+                Open a Project to Use
+              </Button>
+            </Link>
+          </Card>
+        )}
 
         {/* Search bar + Count + Categories */}
         <div className="space-y-4">

@@ -60,6 +60,18 @@ const clipSchema = new Schema(
       max: 100,
       default: 0,
     },
+    hookAnalysis: {
+      totalScore: { type: Number, min: 0, max: 100 },
+      hookStrength: { type: Number, min: 0, max: 100 },
+      pacing: { type: Number, min: 0, max: 100 },
+      clarity: { type: Number, min: 0, max: 100 },
+      fillerDensity: { type: Number, min: 0, max: 100 },
+      verdict: { type: String, trim: true, maxlength: 80 },
+      summary: { type: String, trim: true, maxlength: 500 },
+      suggestedHooks: { type: [String], default: [] },
+      source: { type: String, enum: ["llm", "heuristic"] },
+      analyzedAt: { type: Date },
+    },
     thumbnailKey: {
       type: String,
       trim: true,

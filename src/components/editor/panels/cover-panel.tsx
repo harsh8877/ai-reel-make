@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  Calendar,
   Camera,
   Check,
   Copy,
@@ -9,16 +10,23 @@ import {
   Loader2,
   Plus,
   Save,
+  Send,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button, Slider, toast } from "@/components/ui";
 import {
+  createSocialPost,
+  deleteSocialPost,
   generateClipMetadata,
+  listSocialPosts,
   saveClipCover,
   updateClip,
+  type ApiSocialPost,
   type MetadataLanguage,
   type MetadataTone,
+  type SocialPlatform,
 } from "@/lib/api";
 import {
   DEFAULT_COVER_CONFIG,
@@ -114,6 +122,66 @@ export function CoverPanel({ clip, onClipUpdated }: CoverPanelProps) {
   const [language, setLanguage] = React.useState<MetadataLanguage>("auto");
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [isSavingPost, setIsSavingPost] = React.useState(false);
+
+  // Social Direct Publish / Schedule state
+  const [socialPlatform, setSocialPlatform] = React.useState<SocialPlatform>("instagram_reels");
+  const [scheduleInput, setScheduleInput] = React.useState("");
+  const [socialPosts, setSocialPosts] = React.useState<ApiSocialPost[]>([]);
+  const [connectors, setConnectors] = React.useState({
+    instagramReels: false,
+    youtubeShorts: false,
+  });
+  const [isScheduling, setIsScheduling] = React.useState(false);
+
+  React.useEffect(() => {
+    listSocialPosts(clip._id)
+      .then((res) => {
+        setSocialPosts(res.posts);
+        setConnectors(res.connectors);
+      })
+      .catch(() => undefined);
+  }, [clip._id]);
+
+  const handleScheduleSocial = async (publishNow: boolean) => {
+    setIsScheduling(true);
+    try {
+      const scheduledAt =
+        !publishNow && scheduleInput
+          ? new Date(scheduleInput).toISOString()
+          : new Date(Date.now() + 5 * 60 * 1000).toISOString();
+      const res = await createSocialPost({
+        clipId: clip._id,
+        platform: socialPlatform,
+        title: title.trim() || clip.title,
+        caption: caption.trim(),
+        hashtags,
+        scheduledAt,
+        publishNow,
+      });
+      setSocialPosts((prev) => [res.post, ...prev]);
+      toast.success(
+        publishNow ? "Queued for publishing" : "Post scheduled",
+        res.post.externalNote || "Saved to your publish calendar."
+      );
+    } catch (err) {
+      toast.error(
+        "Scheduling failed",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setIsScheduling(false);
+    }
+  };
+
+  const handleDeleteSocial = async (postId: string) => {
+    try {
+      await deleteSocialPost(postId);
+      setSocialPosts((prev) => prev.filter((p) => p._id !== postId));
+      toast.success("Scheduled post removed");
+    } catch (err) {
+      toast.error("Delete failed", err instanceof Error ? err.message : undefined);
+    }
+  };
   const [metadataError, setMetadataError] = React.useState<string | null>(null);
   const [copiedField, setCopiedField] = React.useState<string | null>(null);
 
@@ -734,6 +802,102 @@ export function CoverPanel({ clip, onClipUpdated }: CoverPanelProps) {
             Save Post Details
           </Button>
         </div>
+      </section>
+
+      {/* Social Direct Publish & Schedule */}
+      <section className="space-y-3 rounded-rc-md border border-rc-border bg-rc-bg/65 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+            <Calendar className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+            Direct Publish / Schedule
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {(
+            [
+              { id: "instagram_reels", label: "Instagram Reels", ok: connectors.instagramReels },
+              { id: "youtube_shorts", label: "YouTube Shorts", ok: connectors.youtubeShorts },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setSocialPlatform(p.id)}
+              className={cn(
+                "rounded-lg border px-2 py-2 text-left text-[10.5px] transition-colors",
+                socialPlatform === p.id
+                  ? "border-rc-accent-start/70 bg-rc-accent-start/12 text-white"
+                  : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+              )}
+            >
+              <span className="block font-semibold">{p.label}</span>
+              <span className="block text-[9px] opacity-80">
+                {p.ok ? "Connected" : "Schedule queue"}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <input
+          type="datetime-local"
+          value={scheduleInput}
+          onChange={(e) => setScheduleInput(e.target.value)}
+          aria-label="Schedule date and time"
+          className="h-8 w-full rounded-lg border border-rc-border bg-rc-surface px-2.5 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
+        />
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={isScheduling}
+            leftIcon={<Calendar className="h-3 w-3" aria-hidden="true" />}
+            onClick={() => void handleScheduleSocial(false)}
+            className="h-8 text-[11px]"
+          >
+            Schedule
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={isScheduling}
+            leftIcon={<Send className="h-3 w-3" aria-hidden="true" />}
+            onClick={() => void handleScheduleSocial(true)}
+            className="h-8 text-[11px]"
+          >
+            Publish Now
+          </Button>
+        </div>
+
+        {socialPosts.length > 0 && (
+          <div className="space-y-1.5 border-t border-rc-border/70 pt-2">
+            {socialPosts.map((post) => (
+              <div
+                key={post._id}
+                className="flex items-start justify-between gap-2 rounded-lg border border-rc-border bg-rc-surface px-2.5 py-2 text-[10.5px]"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-rc-text">
+                    {post.platform === "instagram_reels" ? "Instagram Reels" : "YouTube Shorts"} ·{" "}
+                    <span className="text-[#FF9566]">{post.status}</span>
+                  </p>
+                  <p className="text-rc-muted">
+                    {new Date(post.scheduledAt).toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Delete scheduled post"
+                  onClick={() => void handleDeleteSocial(post._id)}
+                  className="text-rc-muted hover:text-rc-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

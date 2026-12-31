@@ -2,10 +2,13 @@
 
 import * as React from "react";
 import {
+  AudioLines,
   Image as ImageIcon,
   Loader2,
+  Mic,
   Music,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
   Volume2,
@@ -16,13 +19,17 @@ import {
   confirmAssetUpload,
   createAsset,
   deleteAsset,
+  generateClipAiVoiceover,
+  generateClipAutoBroll,
+  generateClipSmartSfx,
   listAssets,
   uploadFileToPresignedUrl,
   type ApiAsset,
 } from "@/lib/api";
+import { detectAudioBeats, generateBpmBeatFrames } from "@/lib/beat-detect";
 import { formatFileSize } from "@/lib/format";
 import { useEditDocStore } from "@/stores/edit-doc-store";
-import type { AssetKind, LoudnessTargetLufs } from "@/types/edit-doc";
+import type { AssetKind, KenBurnsMotion, LoudnessTargetLufs } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
 
 const LUFS_PRESETS: Array<{ value: LoudnessTargetLufs; label: string; hint: string }> = [
@@ -37,9 +44,12 @@ export function MediaPanel() {
   const totalFrames = useEditDocStore((s) => s.totalFrames);
 
   const addAudioTrack = useEditDocStore((s) => s.addAudioTrack);
+  const addAudioTracks = useEditDocStore((s) => s.addAudioTracks);
+  const snapEffectsToBeats = useEditDocStore((s) => s.snapEffectsToBeats);
   const updateAudioTrack = useEditDocStore((s) => s.updateAudioTrack);
   const removeAudioTrack = useEditDocStore((s) => s.removeAudioTrack);
   const addImageOverlay = useEditDocStore((s) => s.addImageOverlay);
+  const addBrollOverlays = useEditDocStore((s) => s.addBrollOverlays);
   const updateImageOverlay = useEditDocStore((s) => s.updateImageOverlay);
   const removeImageOverlay = useEditDocStore((s) => s.removeImageOverlay);
   const updateAudioMix = useEditDocStore((s) => s.updateAudioMix);
@@ -49,6 +59,16 @@ export function MediaPanel() {
   const [loading, setLoading] = React.useState(true);
   const [uploading, setUploading] = React.useState(false);
   const [uploadPct, setUploadPct] = React.useState(0);
+  const [brollLoading, setBrollLoading] = React.useState(false);
+  const [brollCount, setBrollCount] = React.useState(2);
+  const [beatLoading, setBeatLoading] = React.useState(false);
+  const [manualBpm, setManualBpm] = React.useState(120);
+  const [sfxLoading, setSfxLoading] = React.useState(false);
+  const [voLoading, setVoLoading] = React.useState(false);
+  const [voLang, setVoLang] = React.useState<"en" | "hi" | "gu">("en");
+  const [voVoice, setVoVoice] = React.useState<"nova" | "alloy" | "onyx" | "shimmer">("nova");
+  const [voRewrite, setVoRewrite] = React.useState(true);
+  const [voCustomScript, setVoCustomScript] = React.useState("");
 
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -167,8 +187,272 @@ export function MediaPanel() {
     }
   };
 
+  const handleAutoBroll = async () => {
+    setBrollLoading(true);
+    try {
+      const res = await generateClipAutoBroll(doc.clipId, {
+        maxClips: brollCount,
+        editDoc: doc,
+      });
+      addBrollOverlays(res.overlays);
+      toast.success(
+        `Added ${res.momentsCount} B-Roll clips`,
+        `Placed on timeline with Ken Burns motion (${res.creditsCharged} credits).`
+      );
+      void loadAssets();
+    } catch (err) {
+      toast.error(
+        "Auto B-Roll failed",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setBrollLoading(false);
+    }
+  };
+
+  const handleBeatSync = async () => {
+    setBeatLoading(true);
+    try {
+      const musicTrack = audioTracks.find((t) => t.kind === "music" && t.url);
+      let result: { beatFrames: number[]; estimatedBpm: number; method: string };
+      if (musicTrack?.url) {
+        result = await detectAudioBeats({
+          audioUrl: musicTrack.url,
+          startFrame: doc.trim.from,
+          endFrame: doc.trim.to,
+          fps: doc.fps,
+        });
+      } else {
+        const fallback = generateBpmBeatFrames({
+          bpm: manualBpm,
+          startFrame: doc.trim.from,
+          endFrame: doc.trim.to,
+          fps: doc.fps,
+        });
+        result = { ...fallback, method: "manual-bpm" };
+      }
+
+      const snapped = snapEffectsToBeats(result.beatFrames);
+      toast.success(
+        `Beat-Sync complete (~${result.estimatedBpm} BPM)`,
+        `Added ${Math.min(16, result.beatFrames.length)} beat markers & snapped ${snapped} effects.`
+      );
+    } catch (err) {
+      toast.error("Beat detection failed", err instanceof Error ? err.message : undefined);
+    } finally {
+      setBeatLoading(false);
+    }
+  };
+
+  const handleSmartSfx = async () => {
+    setSfxLoading(true);
+    try {
+      const res = await generateClipSmartSfx(doc.clipId, doc);
+      addAudioTracks(res.tracks);
+      toast.success(
+        `Placed ${res.placedCount} Smart SFX`,
+        "Whoosh, pop & hook riser synced to timeline transitions."
+      );
+      void loadAssets();
+    } catch (err) {
+      toast.error("Smart SFX failed", err instanceof Error ? err.message : undefined);
+    } finally {
+      setSfxLoading(false);
+    }
+  };
+
+  const handleGenerateVoiceover = async () => {
+    setVoLoading(true);
+    try {
+      const res = await generateClipAiVoiceover(doc.clipId, {
+        language: voLang,
+        rewriteHook: voRewrite,
+        customScript: voCustomScript.trim() || undefined,
+        voice: voVoice,
+        editDoc: doc,
+      });
+      addAudioTrack(res.track);
+      toast.success(
+        `AI Voiceover (${voLang.toUpperCase()}) added`,
+        `Placed on timeline (${res.creditsCharged} credits).`
+      );
+      void loadAssets();
+    } catch (err) {
+      toast.error(
+        "AI Voiceover failed",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setVoLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Auto Beat-Sync & Smart SFX */}
+      <div className="space-y-2.5 rounded-[14px] border border-rc-info/30 bg-rc-info/6 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7DD3FC]">
+            <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
+            Beat-Sync &amp; Smart SFX
+          </span>
+          <label className="flex items-center gap-1 text-[10px] text-rc-muted">
+            BPM
+            <input
+              type="number"
+              min={60}
+              max={200}
+              value={manualBpm}
+              onChange={(e) => setManualBpm(Number(e.target.value))}
+              className="w-12 rounded border border-rc-border bg-rc-bg/80 px-1 py-0.5 text-center font-mono text-[10.5px] text-rc-text"
+            />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={beatLoading}
+            leftIcon={
+              beatLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              ) : (
+                <AudioLines className="h-3 w-3" aria-hidden="true" />
+              )
+            }
+            onClick={() => void handleBeatSync()}
+            className="h-8 text-[11px]"
+          >
+            Snap to Beats
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={sfxLoading}
+            leftIcon={
+              sfxLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              ) : (
+                <Zap className="h-3 w-3" aria-hidden="true" />
+              )
+            }
+            onClick={() => void handleSmartSfx()}
+            className="h-8 text-[11px]"
+          >
+            Auto-Place SFX
+          </Button>
+        </div>
+      </div>
+
+      {/* AI Voiceover / Dubbing */}
+      <div className="space-y-2.5 rounded-[14px] border border-rc-border bg-rc-bg/65 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+            <Mic className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+            AI Voiceover / Dubbing
+          </span>
+          <select
+            value={voLang}
+            aria-label="Voiceover language"
+            onChange={(e) => setVoLang(e.target.value as "en" | "hi" | "gu")}
+            className="rounded-md border border-rc-border bg-rc-surface px-1.5 py-0.5 text-[10.5px] text-rc-text"
+          >
+            <option value="en">EN</option>
+            <option value="hi">HI</option>
+            <option value="gu">GU</option>
+          </select>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <select
+            value={voVoice}
+            aria-label="Voiceover voice"
+            onChange={(e) => setVoVoice(e.target.value as typeof voVoice)}
+            className="h-7 flex-1 rounded-md border border-rc-border bg-rc-surface px-2 text-[10.5px] text-rc-text"
+          >
+            <option value="nova">Nova (Warm)</option>
+            <option value="alloy">Alloy (Neutral)</option>
+            <option value="onyx">Onyx (Deep)</option>
+            <option value="shimmer">Shimmer (Bright)</option>
+          </select>
+          <button
+            type="button"
+            aria-pressed={voRewrite}
+            onClick={() => setVoRewrite((v) => !v)}
+            className={cn(
+              "h-7 rounded-md border px-2 text-[10px] font-medium transition-colors",
+              voRewrite
+                ? "border-rc-success/40 bg-rc-success/10 text-rc-success"
+                : "border-rc-border bg-rc-surface text-rc-muted"
+            )}
+          >
+            Hook Rewrite: {voRewrite ? "ON" : "OFF"}
+          </button>
+        </div>
+        <textarea
+          rows={2}
+          value={voCustomScript}
+          onChange={(e) => setVoCustomScript(e.target.value)}
+          placeholder="Optional custom script (blank = uses clip transcript)…"
+          className="w-full rounded-lg border border-rc-border bg-rc-surface px-2.5 py-1.5 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
+        />
+        <Button
+          size="sm"
+          variant="primary"
+          fullWidth
+          disabled={voLoading}
+          leftIcon={
+            voLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+            )
+          }
+          onClick={() => void handleGenerateVoiceover()}
+        >
+          {voLoading ? "Generating Voiceover…" : "Generate AI Voiceover"}
+        </Button>
+      </div>
+
+      {/* AI B-Roll Auto-Director */}
+      <div className="space-y-2.5 rounded-[14px] border border-rc-accent-start/30 bg-rc-accent-start/8 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FF9566]">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            AI B-Roll Director
+          </span>
+          <select
+            value={brollCount}
+            aria-label="B-Roll clip count"
+            onChange={(e) => setBrollCount(Number(e.target.value))}
+            className="rounded-md border border-rc-border bg-rc-bg/80 px-1.5 py-0.5 text-[10.5px] text-rc-text outline-none"
+          >
+            <option value={1}>1 clip</option>
+            <option value={2}>2 clips</option>
+            <option value={3}>3 clips</option>
+            <option value={4}>4 clips</option>
+          </select>
+        </div>
+        <p className="text-[11px] leading-relaxed text-rc-muted">
+          Reads your transcript, generates matching 9:16 B-roll visuals, and syncs them with Ken Burns motion &amp; fades.
+        </p>
+        <Button
+          size="sm"
+          variant="primary"
+          fullWidth
+          disabled={brollLoading}
+          leftIcon={
+            brollLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            )
+          }
+          onClick={() => void handleAutoBroll()}
+        >
+          {brollLoading ? "Generating B-Roll…" : "Auto B-Roll"}
+        </Button>
+      </div>
+
       {/* Loudness & Speech Mix */}
       <div className="space-y-3 rounded-[14px] border border-rc-border bg-rc-bg/65 p-3.5">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
@@ -184,6 +468,31 @@ export function MediaPanel() {
           unit="%"
           onChange={(pct) => updateAudioMix({ speechVolume: Number((pct / 100).toFixed(2)) })}
         />
+
+        <button
+          type="button"
+          aria-pressed={Boolean(doc.audioMix?.voiceEnhance)}
+          onClick={() => updateAudioMix({ voiceEnhance: !doc.audioMix?.voiceEnhance })}
+          className={cn(
+            "w-full rounded-[10px] border px-3 py-2 text-left text-[11px] font-medium transition-colors rc-focus-ring",
+            doc.audioMix?.voiceEnhance
+              ? "border-rc-success/50 bg-rc-success/12 text-rc-success"
+              : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+          )}
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              Podcast Studio Mic Enhance
+            </span>
+            <span className="font-mono text-[10px] uppercase">
+              {doc.audioMix?.voiceEnhance ? "ON" : "OFF"}
+            </span>
+          </span>
+          <span className="mt-0.5 block text-[9.5px] opacity-80">
+            FFmpeg highpass + denoise + presence EQ + compressor on export
+          </span>
+        </button>
 
         <div className="space-y-1.5">
           <span className="text-[11px] font-medium text-rc-muted">
@@ -491,6 +800,24 @@ export function MediaPanel() {
                   onChange={(pct) => updateImageOverlay(img.id, { opacity: Number((pct / 100).toFixed(2)) })}
                 />
               </div>
+              <label className="flex items-center justify-between gap-2 text-[10.5px] text-rc-muted">
+                <span>Ken Burns Motion</span>
+                <select
+                  value={img.kenBurns ?? "none"}
+                  onChange={(e) =>
+                    updateImageOverlay(img.id, {
+                      kenBurns: e.target.value as KenBurnsMotion,
+                    })
+                  }
+                  className="rounded-md border border-rc-border bg-rc-surface px-2 py-1 text-[10.5px] text-rc-text outline-none"
+                >
+                  <option value="none">None</option>
+                  <option value="zoom-in">Zoom In</option>
+                  <option value="zoom-out">Zoom Out</option>
+                  <option value="pan-left">Pan Left</option>
+                  <option value="pan-right">Pan Right</option>
+                </select>
+              </label>
             </div>
           ))}
         </div>

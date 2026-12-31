@@ -69,15 +69,21 @@ export const RemotionRoot: React.FC = () => {
       }
       calculateMetadata={({ props }: { props: ReelCompositionProps }) => {
         const doc = props.doc;
-        const durationInFrames = Math.max(
+        const baseFps = doc.fps ?? 30;
+        const outFps = props.exportFps ?? baseFps;
+        const baseDuration = Math.max(
           30,
           Math.round(doc.trim.to - doc.trim.from)
         );
+        const rawFrames = Math.max(doc.trim.to, baseDuration);
+        const durationInFrames =
+          outFps !== baseFps ? Math.round((rawFrames / baseFps) * outFps) : rawFrames;
+
         return {
-          durationInFrames: Math.max(doc.trim.to, durationInFrames),
-          fps: doc.fps ?? 30,
-          width: 1080,
-          height: 1920,
+          durationInFrames: Math.max(30, durationInFrames),
+          fps: outFps,
+          width: props.exportWidth ?? 1080,
+          height: props.exportHeight ?? 1920,
         };
       }}
     />

@@ -16,6 +16,10 @@ import { generationRouter } from "./routes/generation.routes.js";
 import { billingRouter, razorpayWebhookHandler } from "./routes/billing.routes.js";
 import { adminRouter } from "./routes/admin.routes.js";
 import { monitoringRouter, reportRouter } from "./routes/report.routes.js";
+import { skillRouter } from "./routes/skill.routes.js";
+import { brandKitRouter } from "./routes/brand-kit.routes.js";
+import { reviewRouter } from "./routes/review.routes.js";
+import { socialRouter } from "./routes/social.routes.js";
 
 export function createApp(): express.Express {
   const app = express();
@@ -93,6 +97,10 @@ export function createApp(): express.Express {
   app.use("/api/admin", adminRouter);
   app.use("/api/reports", reportRouter);
   app.use("/api/monitoring", monitoringRouter);
+  app.use("/api/skills", skillRouter);
+  app.use("/api/brand-kits", brandKitRouter);
+  app.use("/api/reviews", reviewRouter);
+  app.use("/api/social-posts", socialRouter);
 
   // 404 + central error handler
   app.use(notFoundHandler);

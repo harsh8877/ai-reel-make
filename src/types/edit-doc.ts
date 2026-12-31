@@ -66,6 +66,8 @@ export type SubtitleStylePreset =
   | "retro-vhs"
   | "pulse-dot";
 
+export type SubtitleScriptMode = "original" | "hinglish" | "gujlish";
+
 export interface SubtitleStyleConfig {
   preset: SubtitleStylePreset;
   fontSize: number;
@@ -74,6 +76,12 @@ export interface SubtitleStyleConfig {
   /** Vertical position percentage from top (10 - 90). */
   positionY: number;
   uppercase: boolean;
+  /** Optional Hinglish/Gujlish display mode */
+  scriptMode?: SubtitleScriptMode;
+  /** Show dual-line bilingual subtitle underneath primary caption */
+  bilingualEnabled?: boolean;
+  /** High-impact words highlighted with accent color */
+  emphasisWords?: string[];
 }
 
 export type EffectType =
@@ -170,6 +178,8 @@ export interface AudioTrackItem {
   duckLevel: number;
 }
 
+export type KenBurnsMotion = "none" | "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
+
 export interface ImageOverlayItem {
   id: string;
   assetId: string;
@@ -183,6 +193,21 @@ export interface ImageOverlayItem {
   opacity: number;
   fadeInFrames: number;
   fadeOutFrames: number;
+  kenBurns?: KenBurnsMotion;
+  brollLabel?: string;
+}
+
+export interface BrandOverlayConfig {
+  logoAssetId?: string;
+  logoUrl?: string;
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  introText?: string;
+  outroText?: string;
+  primaryColor?: string;
+  accentColor?: string;
 }
 
 export type LoudnessTargetLufs = -14 | -16 | -23;
@@ -190,6 +215,8 @@ export type LoudnessTargetLufs = -14 | -16 | -23;
 export interface AudioMixConfig {
   speechVolume: number;
   targetLufs: LoudnessTargetLufs;
+  /** 1-click FFmpeg Podcast Studio Mic chain (highpass + denoise + EQ + compressor). */
+  voiceEnhance?: boolean;
 }
 
 export interface CoverConfig {
@@ -225,6 +252,10 @@ export interface EditDoc {
   cover?: CoverConfig;
   /** Optional active ReelCraft Skill artwork overlay rendered in preview & export. */
   skillOverlay?: string | null;
+  /** Optional secondary translated word cues for dual-line bilingual subtitles. */
+  bilingualWords?: WordCue[];
+  /** Optional Brand Kit watermark logo & intro/outro overlay. */
+  brandOverlay?: BrandOverlayConfig;
   words: WordCue[];
   subtitleStyle: SubtitleStyleConfig;
   effects: EffectItem[];

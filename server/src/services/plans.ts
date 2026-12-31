@@ -61,6 +61,7 @@ export function getCreditCosts() {
     exportClip: env.CREDIT_COST_EXPORT_CLIP,
     generateImage: env.CREDIT_COST_GEN_IMAGE,
     generateVideo: env.CREDIT_COST_GEN_VIDEO,
+    autoBroll: Math.max(2, env.CREDIT_COST_GEN_IMAGE * 2),
   };
 }
 

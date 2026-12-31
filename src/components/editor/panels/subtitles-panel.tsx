@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Download, Heart, Plus, Trash2 } from "lucide-react";
+import { Download, Heart, Languages, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button, Slider, toast } from "@/components/ui";
 import {
   SUBTITLE_CATEGORIES,
   SUBTITLE_STYLE_REGISTRY,
 } from "@/components/editor/remotion/subtitles";
 import { LibraryToolbar } from "./library-toolbar";
+import { transliterateClipSubtitles } from "@/lib/api";
 import { buildSrtFromWords, downloadSrtFile } from "@/lib/srt";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import { useFavouritesStore } from "@/stores/favourites-store";
@@ -37,6 +38,7 @@ export function SubtitlesPanel() {
   const addWord = useEditDocStore((s) => s.addWord);
   const removeWord = useEditDocStore((s) => s.removeWord);
   const setCurrentFrame = useEditDocStore((s) => s.setCurrentFrame);
+  const applyTransliteration = useEditDocStore((s) => s.applyTransliteration);
 
   const favList = useFavouritesStore((s) => s.favourites.subtitles);
   const toggleFav = useFavouritesStore((s) => s.toggle);
@@ -47,6 +49,8 @@ export function SubtitlesPanel() {
   const [onlyFavs, setOnlyFavs] = React.useState(false);
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
   const [hoverTick, setHoverTick] = React.useState(0);
+  const [translating, setTranslating] = React.useState<"hinglish" | "gujlish" | null>(null);
+  const [bilingualChoice, setBilingualChoice] = React.useState(true);
 
   // Live hover preview animation cycle
   React.useEffect(() => {
@@ -93,8 +97,111 @@ export function SubtitlesPanel() {
     toast.success("SRT exported", `Downloaded ${doc.clipId}.srt.`);
   };
 
+  const handleTransliterate = async (targetScript: "hinglish" | "gujlish") => {
+    setTranslating(targetScript);
+    try {
+      const res = await transliterateClipSubtitles(doc.clipId, {
+        targetScript,
+        includeEnglishBilingual: bilingualChoice,
+        detectEmphasis: true,
+        editDoc: doc,
+      });
+      applyTransliteration({
+        words: res.words,
+        bilingualWords: res.bilingualWords,
+        scriptMode: res.targetScript,
+        emphasisWords: res.emphasisWords,
+      });
+      toast.success(
+        `Converted to ${targetScript === "gujlish" ? "Gujlish" : "Hinglish"}`,
+        bilingualChoice
+          ? "Dual-line English subtitles & emphasis words enabled."
+          : "Exact word timestamps preserved."
+      );
+    } catch (err) {
+      toast.error(
+        "Transliteration failed",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setTranslating(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
+      {/* Hinglish / Gujlish Transliteration + Bilingual Subtitles */}
+      <div className="space-y-2.5 rounded-rc-md border border-rc-accent-start/25 bg-rc-accent-start/6 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FF9566]">
+            <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+            Hinglish / Gujlish
+          </span>
+          <span className="inline-flex items-center gap-0.5 rounded-full border border-rc-accent-start/35 bg-rc-bg/80 px-2 py-0.5 text-[9.5px] font-bold uppercase text-white">
+            <Sparkles className="h-2.5 w-2.5 text-rc-accent-start" aria-hidden="true" />
+            Pro
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={translating !== null}
+            leftIcon={
+              translating === "hinglish" ? (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              ) : undefined
+            }
+            onClick={() => void handleTransliterate("hinglish")}
+            className="h-8 text-[11px]"
+          >
+            → Hinglish
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={translating !== null}
+            leftIcon={
+              translating === "gujlish" ? (
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              ) : undefined
+            }
+            onClick={() => void handleTransliterate("gujlish")}
+            className="h-8 text-[11px]"
+          >
+            → Gujlish
+          </Button>
+        </div>
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <button
+            type="button"
+            aria-pressed={bilingualChoice}
+            onClick={() => setBilingualChoice((v) => !v)}
+            className={cn(
+              "rounded-md border px-2 py-1 text-[10px] font-medium transition-colors",
+              bilingualChoice
+                ? "border-rc-success/40 bg-rc-success/10 text-rc-success"
+                : "border-rc-border bg-rc-bg/70 text-rc-muted"
+            )}
+          >
+            + English 2nd Line: {bilingualChoice ? "ON" : "OFF"}
+          </button>
+          {doc.bilingualWords?.length ? (
+            <button
+              type="button"
+              onClick={() =>
+                updateSubtitleStyle({
+                  bilingualEnabled: !subtitleStyle.bilingualEnabled,
+                })
+              }
+              className="text-[10px] font-semibold text-rc-accent-start underline-offset-2 hover:underline"
+            >
+              {subtitleStyle.bilingualEnabled ? "Hide 2nd Line" : "Show 2nd Line"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">

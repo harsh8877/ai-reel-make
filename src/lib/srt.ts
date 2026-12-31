@@ -60,3 +60,53 @@ export function downloadSrtFile(fileName: string, content: string): void {
   document.body.removeChild(anchor);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Converts a frame number at a given fps into a WebVTT timestamp: HH:MM:SS.mmm
+ */
+export function framesToVttTimestamp(frame: number, fps = 30): string {
+  return framesToSrtTimestamp(frame, fps).replace(",", ".");
+}
+
+/**
+ * Groups frame-timed WordCue items into valid WebVTT captions.
+ */
+export function buildVttFromWords(
+  words: WordCue[],
+  fps = 30,
+  maxWordsPerLine = 4
+): string {
+  const cleanWords = words.filter((w) => w.text.trim().length > 0);
+  if (cleanWords.length === 0) return "";
+
+  const sorted = [...cleanWords].sort((a, b) => a.from - b.from);
+  const blocks: string[] = [];
+
+  for (let i = 0; i < sorted.length; i += maxWordsPerLine) {
+    const chunk = sorted.slice(i, i + maxWordsPerLine);
+    const first = chunk[0];
+    const last = chunk[chunk.length - 1];
+    if (!first || !last) continue;
+
+    const startTs = framesToVttTimestamp(first.from, fps);
+    const endTs = framesToVttTimestamp(Math.max(last.to, first.from + 1), fps);
+    const text = chunk.map((w) => w.text.trim()).join(" ");
+
+    blocks.push(`${startTs} --> ${endTs}\n${text}`);
+  }
+
+  return `WEBVTT\n\n${blocks.join("\n\n")}\n`;
+}
+
+export function downloadVttFile(fileName: string, content: string): void {
+  const safeName = fileName.endsWith(".vtt") ? fileName : `${fileName}.vtt`;
+  const blob = new Blob([content], { type: "text/vtt;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = safeName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

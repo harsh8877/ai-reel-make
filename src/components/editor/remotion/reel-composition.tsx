@@ -21,15 +21,22 @@ export interface ReelCompositionProps {
   title: string;
   hookQuote: string;
   videoUrl?: string;
+  /** Subtle watermark shown only on Free plan exports. */
+  showWatermark?: boolean;
+  /** Optional multi-aspect export dimensions (used by root.tsx calculateMetadata). */
+  exportWidth?: number;
+  exportHeight?: number;
+  exportFps?: 30 | 60;
 }
 
 /**
- * 1080×1920 vertical Remotion composition driven strictly by EditDoc JSON.
+ * Multi-aspect Remotion composition driven strictly by EditDoc JSON.
  */
 export const ReelComposition: React.FC<ReelCompositionProps> = ({
   doc,
   title,
   videoUrl,
+  showWatermark = false,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -93,6 +100,13 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
 
   // Strict max 4 words per line based on current word timestamps
   const activeLine = getActiveWordLine(words, frame, MAX_WORDS_PER_LINE);
+  const bilingualLine =
+    subtitleStyle.bilingualEnabled && doc.bilingualWords?.length
+      ? getActiveWordLine(doc.bilingualWords, frame, 6)
+      : [];
+  const emphasisSet = new Set(
+    (subtitleStyle.emphasisWords ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
+  );
   const safePositionY = Math.min(78, Math.max(20, subtitleStyle.positionY));
 
   const orbX = 50 + Math.sin(frame / 36) * 14;
@@ -229,11 +243,57 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             transform: "translateY(-50%)",
             zIndex: 40,
             display: "flex",
+            flexDirection: "column",
             justifyContent: "center",
             alignItems: "center",
+            gap: 14,
           }}
         >
           <SubtitleRenderer words={activeLine} frame={frame} style={subtitleStyle} />
+          {emphasisSet.size > 0 &&
+            activeLine.some((w) =>
+              emphasisSet.has(w.text.toLowerCase().replace(/[^a-z0-9]/gi, ""))
+            ) && (
+              <div
+                style={{
+                  padding: "6px 18px",
+                  borderRadius: 999,
+                  background: subtitleStyle.accentColor,
+                  color: "#0B0B0F",
+                  fontSize: 24,
+                  fontWeight: 800,
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  boxShadow: "0 8px 26px rgba(0,0,0,0.4)",
+                }}
+              >
+                {activeLine
+                  .filter((w) =>
+                    emphasisSet.has(w.text.toLowerCase().replace(/[^a-z0-9]/gi, ""))
+                  )
+                  .map((w) => w.text)
+                  .join(" • ")}
+              </div>
+            )}
+          {bilingualLine.length > 0 && (
+            <div
+              style={{
+                padding: "10px 24px",
+                borderRadius: 16,
+                background: "rgba(11,11,15,0.78)",
+                border: "2px solid rgba(255,255,255,0.16)",
+                color: "#F4F4F6",
+                fontSize: Math.max(26, Math.round(subtitleStyle.fontSize * 0.48)),
+                fontWeight: 600,
+                textAlign: "center",
+                lineHeight: 1.25,
+                maxWidth: "92%",
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              {bilingualLine.map((w) => w.text).join(" ")}
+            </div>
+          )}
         </div>
       )}
 
@@ -253,34 +313,120 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         );
       })}
 
-      {/* Uploaded Image Overlays */}
+      {/* Uploaded Image Overlays & AI B-Roll with optional Ken Burns motion */}
       {imageOverlays.map((img) => {
         if (!img.url || frame < img.from || frame > img.to) return null;
         const local = frame - img.from;
         const dur = Math.max(1, img.to - img.from);
+        const progress = Math.max(0, Math.min(1, local / dur));
         const fadeIn = img.fadeInFrames > 0 ? Math.min(1, local / img.fadeInFrames) : 1;
         const fadeOut = img.fadeOutFrames > 0 ? Math.min(1, (dur - local) / img.fadeOutFrames) : 1;
         const computedOpacity = Math.max(0, Math.min(1, img.opacity * fadeIn * fadeOut));
 
+        let kbScale = 1;
+        let kbX = 0;
+        if (img.kenBurns === "zoom-in") kbScale = 1 + progress * 0.14;
+        else if (img.kenBurns === "zoom-out") kbScale = 1.14 - progress * 0.14;
+        else if (img.kenBurns === "pan-left") {
+          kbScale = 1.12;
+          kbX = (0.5 - progress) * 28;
+        } else if (img.kenBurns === "pan-right") {
+          kbScale = 1.12;
+          kbX = (progress - 0.5) * 28;
+        }
+
         return (
-          <Img
+          <div
             key={img.id}
-            src={img.url}
             style={{
               position: "absolute",
               left: `${(img.x * 100).toFixed(2)}%`,
               top: `${(img.y * 100).toFixed(2)}%`,
               width: `${(img.scale * 100).toFixed(2)}%`,
-              height: "auto",
               transform: "translate(-50%, -50%)",
               opacity: computedOpacity,
               zIndex: 35,
               pointerEvents: "none",
-              borderRadius: 16,
+              borderRadius: 20,
+              overflow: "hidden",
+              boxShadow: img.brollLabel ? "0 20px 56px rgba(0,0,0,0.45)" : undefined,
+              border: img.brollLabel ? "2px solid rgba(255,255,255,0.18)" : undefined,
             }}
-          />
+          >
+            <Img
+              src={img.url}
+              style={{
+                width: "100%",
+                height: "auto",
+                display: "block",
+                transform: `translateX(${kbX.toFixed(1)}px) scale(${kbScale.toFixed(3)})`,
+                transformOrigin: "center center",
+              }}
+            />
+          </div>
         );
       })}
+
+      {/* Brand Kit Watermark Logo & Intro / Outro Card */}
+      {doc.brandOverlay?.logoUrl && (
+        <Img
+          src={doc.brandOverlay.logoUrl}
+          style={{
+            position: "absolute",
+            left: `${(doc.brandOverlay.x * 100).toFixed(2)}%`,
+            top: `${(doc.brandOverlay.y * 100).toFixed(2)}%`,
+            width: `${(doc.brandOverlay.scale * 100).toFixed(2)}%`,
+            height: "auto",
+            transform: "translate(-50%, -50%)",
+            opacity: Math.max(0.1, Math.min(1, doc.brandOverlay.opacity)),
+            zIndex: 45,
+            pointerEvents: "none",
+            borderRadius: 12,
+          }}
+        />
+      )}
+      {doc.brandOverlay?.introText && frame <= trim.from + fps * 2 && (
+        <div
+          style={{
+            position: "absolute",
+            top: 150,
+            left: "50%",
+            transform: "translateX(-50%)",
+            padding: "12px 28px",
+            borderRadius: 999,
+            background: doc.brandOverlay.primaryColor || "#FF7A45",
+            color: "#FFFFFF",
+            fontSize: 30,
+            fontWeight: 700,
+            zIndex: 46,
+            boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {doc.brandOverlay.introText}
+        </div>
+      )}
+      {doc.brandOverlay?.outroText && frame >= Math.max(trim.from, trim.to - fps * 2.5) && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 140,
+            left: "50%",
+            transform: "translateX(-50%)",
+            padding: "14px 32px",
+            borderRadius: 999,
+            background: doc.brandOverlay.accentColor || "#FF3D77",
+            color: "#FFFFFF",
+            fontSize: 32,
+            fontWeight: 700,
+            zIndex: 46,
+            boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {doc.brandOverlay.outroText}
+        </div>
+      )}
 
       {/* Uploaded Music & SFX Audio Tracks with Fade & Auto-Ducking under speech */}
       {audioTracks.map((track) => {
@@ -326,6 +472,30 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           }}
         >
           <SkillArtwork skillId={doc.skillOverlay} frame={frame} />
+        </div>
+      )}
+
+      {/* Free-tier subtle watermark (removed automatically for Pro exports) */}
+      {showWatermark && (
+        <div
+          style={{
+            position: "absolute",
+            left: 44,
+            bottom: 48,
+            zIndex: 55,
+            padding: "8px 18px",
+            borderRadius: 999,
+            background: "rgba(11,11,15,0.72)",
+            border: "1px solid rgba(255,255,255,0.22)",
+            color: "rgba(244,244,246,0.92)",
+            fontSize: 22,
+            fontWeight: 700,
+            letterSpacing: "0.02em",
+            backdropFilter: "blur(6px)",
+            pointerEvents: "none",
+          }}
+        >
+          Made with ReelCraft
         </div>
       )}
 

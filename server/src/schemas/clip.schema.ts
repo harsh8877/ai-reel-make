@@ -60,6 +60,9 @@ const subtitleStyleSchema = z.object({
   textColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "textColor must be a hex colour"),
   positionY: z.number().min(0).max(100),
   uppercase: z.boolean(),
+  scriptMode: z.enum(["original", "hinglish", "gujlish"]).optional(),
+  bilingualEnabled: z.boolean().optional(),
+  emphasisWords: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
 });
 
 const effectItemSchema = z
@@ -198,6 +201,8 @@ const imageOverlayItemSchema = z
     opacity: z.number().min(0).max(1),
     fadeInFrames: z.number().int().min(0).max(180),
     fadeOutFrames: z.number().int().min(0).max(180),
+    kenBurns: z.enum(["none", "zoom-in", "zoom-out", "pan-left", "pan-right"]).optional(),
+    brollLabel: z.string().trim().max(80).optional(),
   })
   .refine((img) => img.to > img.from, {
     message: "Image overlay `to` frame must be greater than `from` frame",
@@ -206,6 +211,7 @@ const imageOverlayItemSchema = z
 const audioMixSchema = z.object({
   speechVolume: z.number().min(0).max(1.5),
   targetLufs: z.union([z.literal(-14), z.literal(-16), z.literal(-23)]),
+  voiceEnhance: z.boolean().optional(),
 });
 
 const coverConfigSchema = z.object({
@@ -215,6 +221,19 @@ const coverConfigSchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "accentColor must be a hex colour"),
   positionY: z.number().min(0).max(100),
   scrimOpacity: z.number().min(0).max(1),
+});
+
+const brandOverlaySchema = z.object({
+  logoAssetId: z.string().trim().max(120).optional(),
+  logoUrl: z.string().optional(),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  scale: z.number().min(0.05).max(0.6),
+  opacity: z.number().min(0).max(1),
+  introText: z.string().trim().max(80).optional(),
+  outroText: z.string().trim().max(80).optional(),
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
 
 export const editDocSchema = z.object({
@@ -229,6 +248,8 @@ export const editDocSchema = z.object({
   audioMix: audioMixSchema.optional(),
   cover: coverConfigSchema.optional(),
   skillOverlay: z.string().trim().max(80).nullable().optional(),
+  bilingualWords: z.array(wordCueSchema).max(2000).optional(),
+  brandOverlay: brandOverlaySchema.optional(),
   words: z.array(wordCueSchema).max(2000),
   subtitleStyle: subtitleStyleSchema,
   effects: z.array(effectItemSchema).max(100),
@@ -288,3 +309,41 @@ export const generateMetadataBodySchema = z.object({
 });
 
 export type GenerateMetadataBody = z.infer<typeof generateMetadataBodySchema>;
+
+export const hookAnalysisBodySchema = z.object({
+  editDoc: editDocSchema.optional(),
+});
+
+export type HookAnalysisBody = z.infer<typeof hookAnalysisBodySchema>;
+
+export const transliterateBodySchema = z.object({
+  targetScript: z.enum(["hinglish", "gujlish"]),
+  includeEnglishBilingual: z.boolean().default(true),
+  detectEmphasis: z.boolean().default(true),
+  editDoc: editDocSchema.optional(),
+});
+
+export type TransliterateBody = z.infer<typeof transliterateBodySchema>;
+
+export const autoBrollBodySchema = z.object({
+  maxClips: z.number().int().min(1).max(4).default(3),
+  editDoc: editDocSchema.optional(),
+});
+
+export type AutoBrollBody = z.infer<typeof autoBrollBodySchema>;
+
+export const smartSfxBodySchema = z.object({
+  editDoc: editDocSchema.optional(),
+});
+
+export type SmartSfxBody = z.infer<typeof smartSfxBodySchema>;
+
+export const aiVoiceoverBodySchema = z.object({
+  language: z.enum(["en", "hi", "gu"]).default("en"),
+  rewriteHook: z.boolean().default(true),
+  customScript: z.string().trim().max(1200).optional(),
+  voice: z.enum(["alloy", "echo", "fable", "onyx", "nova", "shimmer"]).default("nova"),
+  editDoc: editDocSchema.optional(),
+});
+
+export type AiVoiceoverBody = z.infer<typeof aiVoiceoverBodySchema>;

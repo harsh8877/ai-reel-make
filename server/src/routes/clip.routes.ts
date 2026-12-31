@@ -6,16 +6,26 @@ import { requireAuth } from "../middleware/auth.js";
 import { AppError, asyncHandler } from "../middleware/error-handler.js";
 import { validate } from "../middleware/validate.js";
 import {
+  aiVoiceoverBodySchema,
+  autoBrollBodySchema,
   clipIdParamsSchema,
   detectCutsBodySchema,
   editDocSchema,
   generateMetadataBodySchema,
+  hookAnalysisBodySchema,
   listClipsQuerySchema,
   saveCoverBodySchema,
+  smartSfxBodySchema,
+  transliterateBodySchema,
   updateClipBodySchema,
+  type AiVoiceoverBody,
+  type AutoBrollBody,
   type DetectCutsBody,
   type GenerateMetadataBody,
+  type HookAnalysisBody,
   type SaveCoverBody,
+  type SmartSfxBody,
+  type TransliterateBody,
   type UpdateClipBody,
 } from "../schemas/clip.schema.js";
 import { z } from "zod";
@@ -29,8 +39,13 @@ import {
 } from "../services/chat-editor.js";
 import { detectPausesAndFillers } from "../services/cleanup-detector.js";
 import { generateReelMetadataWithLlm } from "../services/metadata-generator.js";
+import { analyzeClipHook } from "../services/hook-analyzer.js";
+import { transliterateSubtitles } from "../services/transliterator.js";
+import { generateAutoBrollOverlays } from "../services/auto-broll.js";
+import { generateSmartSfxTracks } from "../services/smart-sfx.js";
+import { generateAiVoiceoverTrack } from "../services/ai-voiceover.js";
 import { signEditDocMediaUrls } from "../services/asset-signer.js";
-import { consumeCredits, getCreditCosts, refundCredits } from "../services/plans.js";
+import { consumeCredits, getCreditCosts, refundCredits, syncUserPlanAndCycle } from "../services/plans.js";
 import type { EditDoc } from "../types/edit-doc.js";
 import { extractFilmstripThumbnails, cutVerticalCenterCrop, extractThumbnailJpg } from "../worker/ffmpeg.js";
 import { Clip } from "../models/Clip.js";
@@ -638,20 +653,30 @@ clipRouter.post(
 const exportClipBodySchema = z
   .object({
     editDoc: editDocSchema.optional(),
+    aspectRatio: z.enum(["9:16", "1:1", "4:5", "16:9"]).optional(),
+    quality: z.enum(["1080p", "4k"]).optional(),
+    fps: z.union([z.literal(30), z.literal(60)]).optional(),
   })
   .optional();
 
 /**
  * POST /api/clips/:clipId/export
- * Enqueues a 1080×1920 Remotion export job using the saved EditDoc JSON.
- * Returns the Job record and its current 1-based queue position.
+ * Enqueues a multi-aspect Remotion export job with BullMQ priority lanes (Pro=1, Free=10)
+ * and watermark-free HD/4K 60fps for Pro users.
  */
 clipRouter.post(
   "/:clipId/export",
   validate({ params: clipIdParamsSchema, body: exportClipBodySchema }),
   asyncHandler(async (req, res) => {
     const authUser = req.authUser!;
-    const body = req.body as { editDoc?: typeof editDocSchema._type } | undefined;
+    const body = req.body as
+      | {
+          editDoc?: typeof editDocSchema._type;
+          aspectRatio?: "9:16" | "1:1" | "4:5" | "16:9";
+          quality?: "1080p" | "4k";
+          fps?: 30 | 60;
+        }
+      | undefined;
 
     const clip = await Clip.findOne({
       _id: req.params.clipId,
@@ -661,6 +686,15 @@ clipRouter.post(
     if (!clip) {
       throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
     }
+
+    const user = await syncUserPlanAndCycle(authUser.userId);
+    const isPro = user.plan === "pro";
+
+    const aspectRatio = body?.aspectRatio ?? "9:16";
+    const quality = isPro && body?.quality === "4k" ? "4k" : "1080p";
+    const fps = isPro && body?.fps === 60 ? 60 : 30;
+    const showWatermark = !isPro;
+    const priority = isPro ? 1 : 10;
 
     // Persist latest validated EditDoc right before rendering
     if (body?.editDoc) {
@@ -686,7 +720,9 @@ clipRouter.post(
         status: "queued",
         step: "bundling",
         progress: 0,
-        message: "Queued for 1080×1920 Remotion export",
+        message: isPro
+          ? `Priority lane · Queued for ${aspectRatio} ${quality} ${fps}fps export`
+          : `Queued for ${aspectRatio} ${quality} ${fps}fps export`,
       });
 
       const enqueued = await enqueueExportJob({
@@ -694,6 +730,11 @@ clipRouter.post(
         projectId: clip.projectId.toString(),
         clipId: clip._id.toString(),
         userId: authUser.userId.toString(),
+        aspectRatio,
+        quality,
+        fps,
+        showWatermark,
+        priority,
       });
       queuePosition = enqueued.queuePosition;
     } catch (err) {
@@ -704,6 +745,212 @@ clipRouter.post(
     res.status(202).json({
       job,
       queuePosition,
+      priorityLane: isPro ? "priority" : "standard",
+      resolved: { aspectRatio, quality, fps, showWatermark },
     });
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/hook-analysis
+ * Computes & persists a 0-100 Viral Hook Score + 3 AI first-3-seconds hook rewrites.
+ */
+clipRouter.post(
+  "/:clipId/hook-analysis",
+  validate({ params: clipIdParamsSchema, body: hookAnalysisBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as HookAnalysisBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const docToAnalyze: EditDoc = body?.editDoc
+      ? { ...body.editDoc, clipId: clip._id.toString() }
+      : clip.editDoc;
+
+    const analysis = await analyzeClipHook({
+      editDoc: docToAnalyze,
+      title: clip.title,
+    });
+
+    clip.set("hookAnalysis", {
+      ...analysis,
+      analyzedAt: new Date(analysis.analyzedAt),
+    });
+    await clip.save();
+
+    res.json({ hookAnalysis: analysis });
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/transliterate
+ * Converts Devanagari/Gujarati captions to Romanized Hinglish/Gujlish while preserving exact timing,
+ * optionally generating aligned English bilingual lines and smart emphasis words.
+ */
+clipRouter.post(
+  "/:clipId/transliterate",
+  validate({ params: clipIdParamsSchema, body: transliterateBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as TransliterateBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    }).lean();
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const docToConvert: EditDoc = body.editDoc
+      ? { ...body.editDoc, clipId: clip._id.toString() }
+      : clip.editDoc;
+
+    const result = await transliterateSubtitles({
+      editDoc: docToConvert,
+      targetScript: body.targetScript,
+      includeEnglishBilingual: body.includeEnglishBilingual,
+      detectEmphasis: body.detectEmphasis,
+    });
+
+    res.json(result);
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/auto-broll
+ * Atomically charges credits (with refund on error), detects key visual moments,
+ * generates 9:16 B-roll images via the configured image provider, stores them as Assets,
+ * and returns timeline-synced ImageOverlayItems with Ken Burns motion.
+ */
+clipRouter.post(
+  "/:clipId/auto-broll",
+  validate({ params: clipIdParamsSchema, body: autoBrollBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as AutoBrollBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const cost = getCreditCosts().autoBroll;
+    await consumeCredits(authUser.userId, cost, "generate AI B-roll overlays");
+
+    const sourceDoc: EditDoc = body.editDoc
+      ? { ...body.editDoc, clipId: clip._id.toString() }
+      : clip.editDoc;
+
+    try {
+      const generated = await generateAutoBrollOverlays({
+        userId: authUser.userId.toString(),
+        clipId: clip._id.toString(),
+        editDoc: sourceDoc,
+        maxClips: body.maxClips,
+      });
+
+      res.status(201).json({
+        overlays: generated.overlays,
+        momentsCount: generated.momentsCount,
+        creditsCharged: cost,
+      });
+    } catch (err) {
+      await refundCredits(authUser.userId, cost);
+      throw err;
+    }
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/smart-sfx
+ * Synthesizes clean Whoosh / Pop / Riser WAV SFX via FFmpeg, caches them as reusable Assets,
+ * and returns AudioTrackItem placements synced to the hook and effect transitions.
+ */
+clipRouter.post(
+  "/:clipId/smart-sfx",
+  validate({ params: clipIdParamsSchema, body: smartSfxBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as SmartSfxBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    }).lean();
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const sourceDoc: EditDoc = body.editDoc
+      ? { ...body.editDoc, clipId: clip._id.toString() }
+      : clip.editDoc;
+
+    const result = await generateSmartSfxTracks({
+      userId: authUser.userId.toString(),
+      clipId: clip._id.toString(),
+      editDoc: sourceDoc,
+    });
+
+    res.status(201).json(result);
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/ai-voiceover
+ * Rewrites/translates the clip script in EN/HI/GU, generates realistic TTS narration MP3,
+ * stores it in R2 as an Asset, and returns a timeline-ready AudioTrackItem.
+ */
+clipRouter.post(
+  "/:clipId/ai-voiceover",
+  validate({ params: clipIdParamsSchema, body: aiVoiceoverBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as AiVoiceoverBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    }).lean();
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const cost = getCreditCosts().generateImage;
+    await consumeCredits(authUser.userId, cost, "generate an AI voiceover");
+
+    const sourceDoc: EditDoc = body.editDoc
+      ? { ...body.editDoc, clipId: clip._id.toString() }
+      : clip.editDoc;
+
+    try {
+      const result = await generateAiVoiceoverTrack({
+        userId: authUser.userId.toString(),
+        clipId: clip._id.toString(),
+        editDoc: sourceDoc,
+        language: body.language,
+        rewriteHook: body.rewriteHook,
+        customScript: body.customScript,
+        voice: body.voice,
+      });
+
+      res.status(201).json({
+        ...result,
+        creditsCharged: cost,
+      });
+    } catch (err) {
+      await refundCredits(authUser.userId, cost);
+      throw err;
+    }
   })
 );

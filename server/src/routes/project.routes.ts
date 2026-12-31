@@ -37,8 +37,12 @@ import {
   consumeCredits,
   getCreditCosts,
   refundCredits,
+  syncUserPlanAndCycle,
 } from "../services/plans.js";
-import { enqueueProcessingJob } from "../worker/queue.js";
+import { enqueueExportJob, enqueueProcessingJob } from "../worker/queue.js";
+import { BrandKit, WATERMARK_POSITIONS } from "../models/BrandKit.js";
+import { z } from "zod";
+import type { ColourPresetId, SubtitleStylePreset } from "../types/edit-doc.js";
 
 export const projectRouter = Router();
 
@@ -426,6 +430,161 @@ projectRouter.post(
     });
 
     res.status(202).json({ project, job });
+  })
+);
+
+const batchExportBodySchema = z.object({
+  brandKitId: z.string().trim().max(80).optional(),
+  skillId: z.string().trim().max(80).optional(),
+  subtitlePreset: z.string().trim().max(40).optional(),
+  colourPreset: z.string().trim().max(40).optional(),
+  aspectRatio: z.enum(["9:16", "1:1", "4:5", "16:9"]).default("9:16"),
+  quality: z.enum(["1080p", "4k"]).default("1080p"),
+  fps: z.union([z.literal(30), z.literal(60)]).default(30),
+});
+
+/**
+ * POST /api/projects/:id/batch-export
+ * Applies optional Skill / Subtitle / Colour / Brand Kit across every clip in the project
+ * and queues all clips for export in one click (with BullMQ priority lanes).
+ */
+projectRouter.post(
+  "/:id/batch-export",
+  validate({ params: projectIdParamsSchema, body: batchExportBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as z.infer<typeof batchExportBodySchema>;
+
+    const project = await Project.findOne({
+      _id: req.params.id,
+      userId: authUser.userId,
+    }).lean();
+    if (!project) {
+      throw new AppError(404, "PROJECT_NOT_FOUND", "Project not found");
+    }
+
+    const clips = await Clip.find({
+      projectId: project._id,
+      userId: authUser.userId,
+    });
+    if (clips.length === 0) {
+      throw new AppError(400, "NO_CLIPS", "This project has no clips to export.");
+    }
+
+    const user = await syncUserPlanAndCycle(authUser.userId);
+    const isPro = user.plan === "pro";
+    const quality = isPro && body.quality === "4k" ? "4k" : "1080p";
+    const fps = isPro && body.fps === 60 ? 60 : 30;
+    const priority = isPro ? 1 : 10;
+    const showWatermark = !isPro;
+
+    const totalCost = getCreditCosts().exportClip * clips.length;
+    await consumeCredits(
+      authUser.userId,
+      totalCost,
+      `batch-export ${clips.length} clips`
+    );
+
+    const kit = body.brandKitId
+      ? await BrandKit.findOne({ _id: body.brandKitId, userId: authUser.userId }).lean()
+      : null;
+
+    const coordsMap: Record<(typeof WATERMARK_POSITIONS)[number], { x: number; y: number }> = {
+      "top-left": { x: 0.14, y: 0.08 },
+      "top-right": { x: 0.86, y: 0.08 },
+      "bottom-left": { x: 0.14, y: 0.88 },
+      "bottom-right": { x: 0.86, y: 0.88 },
+    };
+
+    const queuedJobs: Array<{ clipId: string; jobId: string; queuePosition: number }> = [];
+    let chargedRefundCount = 0;
+
+    for (const clip of clips) {
+      try {
+        const nextDoc = {
+          ...clip.editDoc,
+          subtitleStyle: {
+            ...clip.editDoc.subtitleStyle,
+            ...(kit
+              ? {
+                  preset: kit.subtitlePreset as SubtitleStylePreset,
+                  fontSize: kit.subtitleFontSize,
+                  accentColor: kit.accentColor,
+                  textColor: kit.subtitleTextColor,
+                  uppercase: kit.subtitleUppercase,
+                }
+              : {}),
+            ...(body.subtitlePreset ? { preset: body.subtitlePreset as SubtitleStylePreset } : {}),
+          },
+          colour: {
+            ...clip.editDoc.colour,
+            ...(body.colourPreset ? { preset: body.colourPreset as ColourPresetId } : {}),
+          },
+          ...(body.skillId ? { skillOverlay: body.skillId } : kit?.defaultSkillId ? { skillOverlay: kit.defaultSkillId } : {}),
+          ...(kit
+            ? {
+                brandOverlay: {
+                  ...(kit.logoAssetId ? { logoAssetId: kit.logoAssetId } : {}),
+                  ...(coordsMap[kit.watermarkPosition as (typeof WATERMARK_POSITIONS)[number]] ??
+                    coordsMap["top-right"]),
+                  scale: kit.watermarkScale,
+                  opacity: kit.watermarkOpacity,
+                  ...(kit.introText ? { introText: kit.introText } : {}),
+                  ...(kit.outroText ? { outroText: kit.outroText } : {}),
+                  primaryColor: kit.primaryColor,
+                  accentColor: kit.accentColor,
+                },
+              }
+            : {}),
+        };
+
+        clip.editDoc = nextDoc;
+        clip.markModified("editDoc");
+        await clip.save();
+
+        const job = await Job.create({
+          userId: authUser.userId,
+          projectId: clip.projectId,
+          clipId: clip._id,
+          type: "export_clip",
+          status: "queued",
+          step: "bundling",
+          progress: 0,
+          message: `Batch export · ${body.aspectRatio} ${quality} ${fps}fps`,
+        });
+
+        const enq = await enqueueExportJob({
+          jobDocId: job._id.toString(),
+          projectId: clip.projectId.toString(),
+          clipId: clip._id.toString(),
+          userId: authUser.userId.toString(),
+          aspectRatio: body.aspectRatio,
+          quality,
+          fps,
+          showWatermark,
+          priority,
+        });
+
+        queuedJobs.push({
+          clipId: clip._id.toString(),
+          jobId: job._id.toString(),
+          queuePosition: enq.queuePosition,
+        });
+      } catch {
+        chargedRefundCount += 1;
+      }
+    }
+
+    if (chargedRefundCount > 0) {
+      await refundCredits(authUser.userId, getCreditCosts().exportClip * chargedRefundCount);
+    }
+
+    res.status(202).json({
+      queuedCount: queuedJobs.length,
+      failedCount: chargedRefundCount,
+      jobs: queuedJobs,
+      creditsCharged: getCreditCosts().exportClip * queuedJobs.length,
+    });
   })
 );
 

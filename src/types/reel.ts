@@ -61,6 +61,19 @@ export interface ApiProject {
   updatedAt: string;
 }
 
+export interface HookAnalysis {
+  totalScore: number;
+  hookStrength: number;
+  pacing: number;
+  clarity: number;
+  fillerDensity: number;
+  verdict: string;
+  summary: string;
+  suggestedHooks: string[];
+  source: "llm" | "heuristic";
+  analyzedAt: string;
+}
+
 export interface ApiClip {
   _id: string;
   userId: string;
@@ -73,6 +86,7 @@ export interface ApiClip {
   caption?: string;
   hashtags?: string[];
   viralScore: number;
+  hookAnalysis?: HookAnalysis | null;
   status: ClipStatus;
   videoUrl: string | null;
   thumbnailUrl: string | null;

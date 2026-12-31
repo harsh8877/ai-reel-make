@@ -505,13 +505,35 @@ export async function chatEditClip(
   });
 }
 
+export type ExportAspectRatio = "9:16" | "1:1" | "4:5" | "16:9";
+export type ExportQuality = "1080p" | "4k";
+export type ExportFps = 30 | 60;
+
 export async function exportClip(
   clipId: string,
-  editDoc: EditDoc
-): Promise<{ job: ApiJob; queuePosition: number }> {
+  editDoc: EditDoc,
+  options?: {
+    aspectRatio?: ExportAspectRatio;
+    quality?: ExportQuality;
+    fps?: ExportFps;
+  }
+): Promise<{
+  job: ApiJob;
+  queuePosition: number;
+  priorityLane?: "priority" | "standard";
+  resolved?: {
+    aspectRatio: ExportAspectRatio;
+    quality: ExportQuality;
+    fps: ExportFps;
+    showWatermark: boolean;
+  };
+}> {
   return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/export`, {
     method: "POST",
-    body: JSON.stringify({ editDoc }),
+    body: JSON.stringify({
+      editDoc,
+      ...(options ?? {}),
+    }),
   });
 }
 
@@ -1297,4 +1319,362 @@ export async function triggerAdminBackup(): Promise<AdminBackupRow> {
     method: "POST",
   });
   return data.backup;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pro Features: Hook Score, Hinglish/Gujlish, Auto B-Roll, My Skills, Brands */
+/* -------------------------------------------------------------------------- */
+
+import type { HookAnalysis } from "@/types/reel";
+import type {
+  AudioMixConfig,
+  ColourGrading,
+  EffectItem,
+  ImageOverlayItem,
+  LoudnessTargetLufs,
+  SubtitleStyleConfig,
+  WordCue,
+} from "@/types/edit-doc";
+
+export async function analyzeClipHook(
+  clipId: string,
+  editDoc?: EditDoc
+): Promise<HookAnalysis> {
+  const data = await apiFetch<{ hookAnalysis: HookAnalysis }>(
+    `/api/clips/${encodeURIComponent(clipId)}/hook-analysis`,
+    {
+      method: "POST",
+      body: JSON.stringify(editDoc ? { editDoc } : {}),
+    }
+  );
+  return data.hookAnalysis;
+}
+
+export async function transliterateClipSubtitles(
+  clipId: string,
+  input: {
+    targetScript: "hinglish" | "gujlish";
+    includeEnglishBilingual: boolean;
+    detectEmphasis: boolean;
+    editDoc?: EditDoc;
+  }
+): Promise<{
+  words: WordCue[];
+  bilingualWords?: WordCue[];
+  emphasisWords: string[];
+  targetScript: "hinglish" | "gujlish";
+}> {
+  return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/transliterate`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function generateClipAutoBroll(
+  clipId: string,
+  input: { maxClips?: number; editDoc?: EditDoc }
+): Promise<{
+  overlays: ImageOverlayItem[];
+  momentsCount: number;
+  creditsCharged: number;
+}> {
+  return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/auto-broll`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function generateClipSmartSfx(
+  clipId: string,
+  editDoc?: EditDoc
+): Promise<{
+  tracks: import("@/types/edit-doc").AudioTrackItem[];
+  placedCount: number;
+}> {
+  return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/smart-sfx`, {
+    method: "POST",
+    body: JSON.stringify(editDoc ? { editDoc } : {}),
+  });
+}
+
+export async function generateClipAiVoiceover(
+  clipId: string,
+  input: {
+    language: "en" | "hi" | "gu";
+    rewriteHook: boolean;
+    customScript?: string;
+    voice?: "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer";
+    editDoc?: EditDoc;
+  }
+): Promise<{
+  track: import("@/types/edit-doc").AudioTrackItem;
+  script: string;
+  creditsCharged: number;
+}> {
+  return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/ai-voiceover`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface ApiCustomSkill {
+  _id: string;
+  name: string;
+  category: "Artistic" | "Motion" | "Retro" | "Typography" | "Cinematic";
+  description: string;
+  shareToken?: string;
+  isPublic: boolean;
+  baseSkillId?: string | null;
+  thumbnailUrl?: string | null;
+  effects: EffectItem[];
+  colour: ColourGrading;
+  subtitleStyle: SubtitleStyleConfig;
+  audioMix?: AudioMixConfig;
+  createdAt: string;
+}
+
+export async function listCustomSkills(): Promise<ApiCustomSkill[]> {
+  const data = await apiFetch<{ skills: ApiCustomSkill[] }>("/api/skills");
+  return data.skills;
+}
+
+export async function getSharedCustomSkill(shareToken: string): Promise<ApiCustomSkill> {
+  const base = getApiBaseUrl();
+  const res = await fetch(`${base}/api/skills/shared/${encodeURIComponent(shareToken)}`);
+  const json = (await res.json().catch(() => ({}))) as {
+    skill?: ApiCustomSkill;
+    error?: { message?: string };
+  };
+  if (!res.ok || !json.skill) {
+    throw new Error(json.error?.message || "Shared skill not found.");
+  }
+  return json.skill;
+}
+
+export async function createCustomSkill(input: {
+  name: string;
+  category: ApiCustomSkill["category"];
+  description?: string;
+  baseSkillId?: string | null;
+  thumbnailUrl?: string | null;
+  effects: EffectItem[];
+  colour: ColourGrading;
+  subtitleStyle: SubtitleStyleConfig;
+  audioMix?: AudioMixConfig;
+}): Promise<ApiCustomSkill> {
+  const data = await apiFetch<{ skill: ApiCustomSkill }>("/api/skills", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.skill;
+}
+
+export async function shareCustomSkill(
+  skillId: string
+): Promise<{ shareToken: string; sharePath: string; skill: ApiCustomSkill }> {
+  return apiFetch(`/api/skills/${encodeURIComponent(skillId)}/share`, {
+    method: "POST",
+  });
+}
+
+export async function deleteCustomSkill(skillId: string): Promise<void> {
+  await apiFetch(`/api/skills/${encodeURIComponent(skillId)}`, {
+    method: "DELETE",
+  });
+}
+
+export type WatermarkPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+export interface ApiBrandKit {
+  _id: string;
+  name: string;
+  isDefault: boolean;
+  logoAssetId?: string | null;
+  logoUrl?: string | null;
+  primaryColor: string;
+  accentColor: string;
+  subtitlePreset: string;
+  subtitleFontSize: number;
+  subtitleTextColor: string;
+  subtitleUppercase: boolean;
+  defaultSkillId?: string | null;
+  colourPreset: string;
+  introText: string;
+  outroText: string;
+  targetLufs: LoudnessTargetLufs;
+  watermarkPosition: WatermarkPosition;
+  watermarkOpacity: number;
+  watermarkScale: number;
+  createdAt: string;
+}
+
+export async function listBrandKits(): Promise<ApiBrandKit[]> {
+  const data = await apiFetch<{ brandKits: ApiBrandKit[] }>("/api/brand-kits");
+  return data.brandKits;
+}
+
+export async function createBrandKit(
+  input: Omit<ApiBrandKit, "_id" | "logoUrl" | "createdAt">
+): Promise<ApiBrandKit> {
+  const data = await apiFetch<{ brandKit: ApiBrandKit }>("/api/brand-kits", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.brandKit;
+}
+
+export async function deleteBrandKit(brandKitId: string): Promise<void> {
+  await apiFetch(`/api/brand-kits/${encodeURIComponent(brandKitId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function applyBrandKitToProject(
+  brandKitId: string,
+  projectId: string
+): Promise<{ appliedCount: number; brandKitName: string; projectId: string }> {
+  return apiFetch(
+    `/api/brand-kits/${encodeURIComponent(brandKitId)}/apply-project/${encodeURIComponent(projectId)}`,
+    { method: "POST" }
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Growth & Workflow: Batch Export, Social Direct Publish & Client Reviews    */
+/* -------------------------------------------------------------------------- */
+
+export async function batchExportProject(
+  projectId: string,
+  input: {
+    brandKitId?: string;
+    skillId?: string;
+    subtitlePreset?: string;
+    colourPreset?: string;
+    aspectRatio: ExportAspectRatio;
+    quality: ExportQuality;
+    fps: ExportFps;
+  }
+): Promise<{
+  queuedCount: number;
+  failedCount: number;
+  creditsCharged: number;
+}> {
+  return apiFetch(`/api/projects/${encodeURIComponent(projectId)}/batch-export`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export type SocialPlatform = "instagram_reels" | "youtube_shorts";
+
+export interface ApiSocialPost {
+  _id: string;
+  clipId: string;
+  platform: SocialPlatform;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  scheduledAt: string;
+  status: "scheduled" | "publishing" | "published" | "failed";
+  externalNote?: string;
+}
+
+export async function listSocialPosts(clipId?: string): Promise<{
+  posts: ApiSocialPost[];
+  connectors: { instagramReels: boolean; youtubeShorts: boolean };
+}> {
+  const qs = clipId ? `?clipId=${encodeURIComponent(clipId)}` : "";
+  return apiFetch(`/api/social-posts${qs}`);
+}
+
+export async function createSocialPost(input: {
+  clipId: string;
+  platform: SocialPlatform;
+  title?: string;
+  caption?: string;
+  hashtags?: string[];
+  scheduledAt?: string;
+  publishNow?: boolean;
+}): Promise<{ post: ApiSocialPost; connected: boolean }> {
+  return apiFetch("/api/social-posts", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteSocialPost(postId: string): Promise<void> {
+  await apiFetch(`/api/social-posts/${encodeURIComponent(postId)}`, {
+    method: "DELETE",
+  });
+}
+
+export interface ApiReviewComment {
+  id: string;
+  authorName: string;
+  text: string;
+  frame: number;
+  timeSec: number;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export async function createOrGetReviewLink(clipId: string): Promise<{
+  token: string;
+  sharePath: string;
+  expiresAt: string;
+  commentsCount: number;
+  comments: ApiReviewComment[];
+}> {
+  const data = await apiFetch<{
+    reviewLink: {
+      token: string;
+      sharePath: string;
+      expiresAt: string;
+      commentsCount: number;
+      comments: ApiReviewComment[];
+    };
+  }>(`/api/reviews/clip/${encodeURIComponent(clipId)}`, { method: "POST" });
+  return data.reviewLink;
+}
+
+export async function getPublicReview(token: string): Promise<{
+  review: {
+    token: string;
+    allowComments: boolean;
+    expiresAt: string;
+    comments: ApiReviewComment[];
+  };
+  clip: {
+    title: string;
+    durationSec: number;
+    fps: number;
+    videoUrl: string | null;
+    thumbnailUrl: string | null;
+    coverUrl: string | null;
+  };
+}> {
+  const base = getApiBaseUrl();
+  const res = await fetch(`${base}/api/reviews/${encodeURIComponent(token)}`);
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json?.error?.message || "Review link unavailable.");
+  }
+  return json;
+}
+
+export async function postPublicReviewComment(
+  token: string,
+  input: { authorName: string; text: string; frame: number }
+): Promise<ApiReviewComment> {
+  const base = getApiBaseUrl();
+  const res = await fetch(`${base}/api/reviews/${encodeURIComponent(token)}/comments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.comment) {
+    throw new Error(json?.error?.message || "Could not post comment.");
+  }
+  return json.comment as ApiReviewComment;
 }

@@ -12,11 +12,20 @@ export interface ReelProcessingJobData {
   userId: string;
 }
 
+export type ExportAspectRatio = "9:16" | "1:1" | "4:5" | "16:9";
+export type ExportQuality = "1080p" | "4k";
+export type ExportFps = 30 | 60;
+
 export interface ExportClipJobData {
   jobDocId: string;
   projectId: string;
   clipId: string;
   userId: string;
+  aspectRatio?: ExportAspectRatio;
+  quality?: ExportQuality;
+  fps?: ExportFps;
+  showWatermark?: boolean;
+  priority?: number;
 }
 
 export interface MediaGenerationJobData {
@@ -92,6 +101,7 @@ export async function enqueueExportJob(
   const queue = getExportQueue();
   await queue.add("export-clip", data, {
     jobId: data.jobDocId,
+    priority: data.priority ?? 10, // Lower number = higher BullMQ priority (Pro=1, Free=10)
   });
   const position = await getExportQueuePosition(data.jobDocId);
   return { queuePosition: position ?? 1 };

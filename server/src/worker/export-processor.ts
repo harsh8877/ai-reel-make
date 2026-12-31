@@ -81,7 +81,24 @@ async function reportExportProgress(
 export async function processExportJob(
   bullJob: BullJob<ExportClipJobData>
 ): Promise<{ outputKey: string; expiresAt: string }> {
-  const { jobDocId, clipId, userId } = bullJob.data;
+  const {
+    jobDocId,
+    clipId,
+    userId,
+    aspectRatio = "9:16",
+    quality = "1080p",
+    fps = 30,
+    showWatermark = false,
+  } = bullJob.data;
+
+  const is4k = quality === "4k";
+  const DIMENSIONS: Record<string, { width: number; height: number }> = {
+    "9:16": is4k ? { width: 2160, height: 3840 } : { width: 1080, height: 1920 },
+    "1:1": is4k ? { width: 2160, height: 2160 } : { width: 1080, height: 1080 },
+    "4:5": is4k ? { width: 2160, height: 2700 } : { width: 1080, height: 1350 },
+    "16:9": is4k ? { width: 3840, height: 2160 } : { width: 1920, height: 1080 },
+  };
+  const targetDim = DIMENSIONS[aspectRatio] ?? DIMENSIONS["9:16"]!;
 
   const clip = await Clip.findOne({ _id: clipId, userId });
   if (!clip) {
@@ -99,7 +116,7 @@ export async function processExportJob(
       jobDocId,
       "bundling",
       8,
-      "Preparing 1080×1920 Remotion composition…"
+      `Preparing ${targetDim.width}×${targetDim.height} (${fps}fps) Remotion composition…`
     );
 
     const serveUrl = await getOrCreateBundle();
@@ -115,6 +132,10 @@ export async function processExportJob(
       title: clip.title,
       hookQuote: clip.editDoc.words.map((w) => w.text).join(" "),
       videoUrl: videoUrl ?? undefined,
+      showWatermark,
+      exportWidth: targetDim.width,
+      exportHeight: targetDim.height,
+      exportFps: fps,
     };
 
     const composition = await selectComposition({
@@ -128,7 +149,7 @@ export async function processExportJob(
       jobDocId,
       "rendering",
       15,
-      `Rendering ${composition.durationInFrames} frames at 1080×1920 (30 fps)…`
+      `Rendering ${composition.durationInFrames} frames at ${targetDim.width}×${targetDim.height} (${fps} fps)…`
     );
 
     let lastReportedPct = 15;
@@ -147,25 +168,28 @@ export async function processExportJob(
             jobDocId,
             "rendering",
             mapped,
-            `Rendering 1080×1920 video… ${Math.round(progress * 100)}%`
+            `Rendering ${targetDim.width}×${targetDim.height} video… ${Math.round(progress * 100)}%`
           );
         }
       },
     });
 
-    // Apply EBU R128 loudness normalization (-14, -16, or -23 LUFS)
+    // Apply optional Studio Voice Enhance + EBU R128 loudness normalization (-14, -16, or -23 LUFS)
     const targetLufs = clip.editDoc.audioMix?.targetLufs ?? -14;
+    const voiceEnhance = Boolean(clip.editDoc.audioMix?.voiceEnhance);
     await reportExportProgress(
       bullJob,
       jobDocId,
       "rendering",
       86,
-      `Normalizing audio loudness to ${targetLufs} LUFS…`
+      voiceEnhance
+        ? `Applying Studio Voice Enhance & ${targetLufs} LUFS loudness…`
+        : `Normalizing audio loudness to ${targetLufs} LUFS…`
     );
 
     let finalUploadPath = rawOutputPath;
     try {
-      await normalizeLoudness(rawOutputPath, normalizedOutputPath, targetLufs);
+      await normalizeLoudness(rawOutputPath, normalizedOutputPath, targetLufs, voiceEnhance);
       finalUploadPath = normalizedOutputPath;
     } catch {
       // Fallback safely if clip has no audio stream

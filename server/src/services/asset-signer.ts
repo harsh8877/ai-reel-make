@@ -26,6 +26,7 @@ export async function signEditDocMediaUrls(
     new Set([
       ...(editDoc.audioTracks ?? []).map((t) => t.assetId),
       ...(editDoc.imageOverlays ?? []).map((i) => i.assetId),
+      ...(editDoc.brandOverlay?.logoAssetId ? [editDoc.brandOverlay.logoAssetId] : []),
     ])
   ).filter(Boolean);
 
@@ -55,10 +56,20 @@ export async function signEditDocMediaUrls(
     url: urlMap.get(overlay.assetId) ?? overlay.url,
   }));
 
+  const brandOverlay = editDoc.brandOverlay
+    ? {
+        ...editDoc.brandOverlay,
+        logoUrl: editDoc.brandOverlay.logoAssetId
+          ? urlMap.get(editDoc.brandOverlay.logoAssetId) ?? editDoc.brandOverlay.logoUrl
+          : editDoc.brandOverlay.logoUrl,
+      }
+    : undefined;
+
   return {
     ...editDoc,
     effects: signedEffects,
     ...(audioTracks ? { audioTracks } : {}),
     ...(imageOverlays ? { imageOverlays } : {}),
+    ...(brandOverlay ? { brandOverlay } : {}),
   };
 }

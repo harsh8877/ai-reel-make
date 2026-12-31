@@ -9,8 +9,10 @@ import {
   Captions,
   Check,
   Code2,
+  Columns2,
   Copy,
   Download,
+  Flame,
   Image as ImageIcon,
   Loader2,
   MessageSquare,
@@ -19,9 +21,11 @@ import {
   Redo2,
   RefreshCw,
   Scissors,
+  Share2,
   Sparkles,
   Undo2,
   Wand2,
+  Zap,
 } from "lucide-react";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { Button, Card, Modal, ProgressBar, Tabs, Tooltip, toast } from "@/components/ui";
@@ -32,18 +36,29 @@ import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
 import { CoverPanel } from "./panels/cover-panel";
+import { HookPanel } from "./panels/hook-panel";
 import { SkillsPanel } from "./panels/skills-panel";
 import { ChatPanel } from "./panels/chat-panel";
 import { EditorTimeline } from "./editor-timeline";
 import { EditorBottomSheet } from "./editor-bottom-sheet";
 import {
+  createOrGetReviewLink,
   exportClip,
   generateClipThumbnails,
   getClip,
   getJobStatus,
   getProject,
   updateClip,
+  type ExportAspectRatio,
+  type ExportFps,
+  type ExportQuality,
 } from "@/lib/api";
+import {
+  buildSrtFromWords,
+  buildVttFromWords,
+  downloadSrtFile,
+  downloadVttFile,
+} from "@/lib/srt";
 import {
   EDITOR_FPS,
   getEffectiveSegments,
@@ -53,7 +68,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "post";
+type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "hook" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -115,6 +130,62 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   const [downloadUrl, setDownloadUrl] = React.useState<string | null>(null);
   const [exportExpiresAt, setExportExpiresAt] = React.useState<string | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);
+  const [exportAspect, setExportAspect] = React.useState<ExportAspectRatio>("9:16");
+  const [exportQuality, setExportQuality] = React.useState<ExportQuality>("1080p");
+  const [exportFps, setExportFps] = React.useState<ExportFps>(30);
+  const [exportPriorityLane, setExportPriorityLane] = React.useState<"priority" | "standard" | null>(null);
+  const [isCreatingReview, setIsCreatingReview] = React.useState(false);
+
+  const handleShareReviewLink = async () => {
+    if (!clip) return;
+    setIsCreatingReview(true);
+    try {
+      const link = await createOrGetReviewLink(clip._id);
+      const url = `${window.location.origin}${link.sharePath}`;
+      await navigator.clipboard?.writeText(url);
+      toast.success(
+        "Client review link copied",
+        link.commentsCount > 0
+          ? `${link.commentsCount} client comments synced as timeline markers.`
+          : "Send this link to clients for timestamped feedback."
+      );
+    } catch (err) {
+      toast.error(
+        "Could not create review link",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setIsCreatingReview(false);
+    }
+  };
+
+  // Before / After Split Compare Slider
+  const [compareOpen, setCompareOpen] = React.useState(false);
+  const [splitPct, setSplitPct] = React.useState(50);
+  const compareRef = React.useRef<HTMLDivElement>(null);
+  const beforeVideoRef = React.useRef<HTMLVideoElement>(null);
+  const currentFrame = useEditDocStore((s) => s.currentFrame);
+
+  React.useEffect(() => {
+    if (!compareOpen || !beforeVideoRef.current) return;
+    const targetSec = currentFrame / EDITOR_FPS;
+    if (Math.abs(beforeVideoRef.current.currentTime - targetSec) > 0.15) {
+      beforeVideoRef.current.currentTime = targetSec;
+    }
+    if (isPlaying) {
+      void beforeVideoRef.current.play().catch(() => undefined);
+    } else {
+      beforeVideoRef.current.pause();
+    }
+  }, [compareOpen, currentFrame, isPlaying]);
+
+  const handleComparePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.buttons !== 1 && e.pointerType === "mouse") return;
+    const rect = compareRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const next = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
+    setSplitPct(next);
+  };
 
   const clearExportPoll = React.useCallback(() => {
     if (exportPollRef.current) {
@@ -388,13 +459,20 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     setDownloadUrl(null);
     setExportExpiresAt(null);
     setExportProgress(2);
-    setExportStatusMessage("Enqueueing 1080×1920 Remotion export…");
+    setExportStatusMessage(
+      `Enqueueing ${exportAspect} ${exportQuality} (${exportFps}fps) export…`
+    );
 
     try {
-      const res = await exportClip(clip._id, doc);
+      const res = await exportClip(clip._id, doc, {
+        aspectRatio: exportAspect,
+        quality: exportQuality,
+        fps: exportFps,
+      });
       lastSavedJsonRef.current = JSON.stringify(doc);
       setSaveState("saved");
       setQueuePosition(res.queuePosition);
+      setExportPriorityLane(res.priorityLane ?? null);
       pollExportJob(res.job._id);
     } catch (err) {
       setIsExporting(false);
@@ -483,6 +561,14 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
     }
     if (tab === "cleanup") return <CleanupPanel />;
     if (tab === "media") return <MediaPanel />;
+    if (tab === "hook" && clip) {
+      return (
+        <HookPanel
+          clip={clip}
+          onClipUpdated={(updated) => setClip(updated)}
+        />
+      );
+    }
     if (tab === "post" && clip) {
       return (
         <CoverPanel
@@ -512,9 +598,11 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             ? "Cleanup"
             : mobileSheet === "media"
               ? "Media & Audio"
-              : mobileSheet === "post"
-                ? "Cover & Post"
-                : "Edit Assistant";
+              : mobileSheet === "hook"
+                ? "Hook Score"
+                : mobileSheet === "post"
+                  ? "Cover & Post"
+                  : "Edit Assistant";
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-rc-bg text-rc-text">
@@ -600,6 +688,23 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             </Button>
           </Tooltip>
 
+          <Tooltip content="Copy Client Review Link (/share)" placement="bottom">
+            <Button
+              size="icon"
+              variant="secondary"
+              disabled={isCreatingReview}
+              aria-label="Share for client review"
+              onClick={() => void handleShareReviewLink()}
+              className="hidden h-9 w-9 sm:inline-flex"
+            >
+              {isCreatingReview ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          </Tooltip>
+
           <Button
             size="sm"
             variant="primary"
@@ -633,6 +738,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
                 { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: "colour", label: "Tone", icon: <Palette className="h-3.5 w-3.5" /> },
+                { id: "hook", label: "Hook", icon: <Flame className="h-3.5 w-3.5" /> },
                 { id: "post", label: "Post", icon: <ImageIcon className="h-3.5 w-3.5" /> },
               ]}
               value={leftTab}
@@ -647,10 +753,36 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           </div>
         </aside>
 
-        <main className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-[#08080C] p-3 sm:p-5">
+        <main className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-rc-bg p-3 sm:p-5">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-25" />
+
+          {/* Before / After Split Compare Toggle */}
+          {clip.videoUrl && (
+            <button
+              type="button"
+              onClick={() => setCompareOpen((v) => !v)}
+              className={cn(
+                "absolute right-4 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold backdrop-blur-md transition-colors rc-focus-ring",
+                compareOpen
+                  ? "border-rc-accent-start/70 bg-rc-accent-start/20 text-white"
+                  : "border-white/15 bg-rc-bg/75 text-rc-muted hover:text-white"
+              )}
+            >
+              <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {compareOpen ? "Exit Compare" : "Before / After"}
+            </button>
+          )}
+
           <div className="relative z-10 flex h-full max-h-full w-full items-center justify-center">
-            <div className="relative aspect-9/16 h-full max-h-full max-w-full overflow-hidden rounded-rc-lg border border-white/15 bg-rc-bg shadow-rc-lg">
+            <div
+              ref={compareRef}
+              onPointerMove={compareOpen ? handleComparePointerMove : undefined}
+              onPointerDown={compareOpen ? handleComparePointerMove : undefined}
+              className={cn(
+                "relative aspect-9/16 h-full max-h-full max-w-full overflow-hidden rounded-rc-lg border border-white/15 bg-rc-bg shadow-rc-lg",
+                compareOpen && "cursor-ew-resize select-none"
+              )}
+            >
               <Player
                 ref={playerRef}
                 component={ReelComposition}
@@ -669,6 +801,40 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 loop
                 acknowledgeRemotionLicense
               />
+
+              {/* BEFORE: Original ungraded clip clipped smoothly by splitPct */}
+              {compareOpen && clip.videoUrl && (
+                <>
+                  <div
+                    className="pointer-events-none absolute inset-0 overflow-hidden"
+                    style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+                  >
+                    <video
+                      ref={beforeVideoRef}
+                      src={clip.videoUrl}
+                      muted
+                      playsInline
+                      loop
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 z-30 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.9)]"
+                    style={{ left: `${splitPct}%` }}
+                  >
+                    <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/80 bg-rc-bg/90 text-white shadow-md">
+                      <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </div>
+                  </div>
+                  <span className="pointer-events-none absolute left-3 top-3 z-30 rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90 backdrop-blur">
+                    Before
+                  </span>
+                  <span className="pointer-events-none absolute right-3 top-3 z-30 rounded-full bg-rc-gradient px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    After
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </main>
@@ -699,6 +865,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             { id: "cleanup", label: "Cut", icon: Scissors },
             { id: "effects", label: "FX", icon: Sparkles },
             { id: "colour", label: "Tone", icon: Palette },
+            { id: "hook", label: "Hook", icon: Flame },
             { id: "post", label: "Post", icon: ImageIcon },
             { id: "chat", label: "Chat", icon: MessageSquare },
           ] as const
@@ -745,6 +912,12 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           />
         )}
         {mobileSheet === "colour" && <ColourPanel />}
+        {mobileSheet === "hook" && clip && (
+          <HookPanel
+            clip={clip}
+            onClipUpdated={(updated) => setClip(updated)}
+          />
+        )}
         {mobileSheet === "post" && clip && (
           <CoverPanel
             clip={clip}
@@ -772,7 +945,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             setExportOpen(false);
           }
         }}
-        title="Export 1080×1920 Reel"
+        title={`Export ${exportAspect} Reel (${exportQuality} · ${exportFps}fps)`}
         description="Renders on the BullMQ worker using @remotion/renderer, uploads to Cloudflare R2, and issues a signed download link."
         footer={
           <>
@@ -807,11 +980,141 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         }
       >
         <div className="space-y-4">
+          {/* Multi-Aspect Export Pills */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
+              Aspect Ratio
+            </span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(
+                [
+                  { id: "9:16", label: "9:16", hint: "Reels" },
+                  { id: "1:1", label: "1:1", hint: "Feed" },
+                  { id: "4:5", label: "4:5", hint: "IG" },
+                  { id: "16:9", label: "16:9", hint: "YT" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => setExportAspect(item.id)}
+                  className={cn(
+                    "rounded-rc-md border px-2 py-2 text-center transition-colors rc-focus-ring",
+                    exportAspect === item.id
+                      ? "border-rc-accent-start/80 bg-rc-accent-start/15 text-white"
+                      : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
+                  )}
+                >
+                  <span className="block font-mono text-xs font-bold">{item.label}</span>
+                  <span className="block text-[9.5px] opacity-80">{item.hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quality & FPS (4K / 60fps unlocked automatically for Pro) */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
+                Resolution
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(["1080p", "4k"] as const).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setExportQuality(q)}
+                    className={cn(
+                      "rounded-md border px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors",
+                      exportQuality === q
+                        ? "border-rc-accent-start/80 bg-rc-accent-start/15 text-white"
+                        : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
+                    )}
+                  >
+                    {q === "4k" ? "4K Pro" : "1080p"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
+                Frame Rate
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([30, 60] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setExportFps(f)}
+                    className={cn(
+                      "rounded-md border px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors",
+                      exportFps === f
+                        ? "border-rc-accent-start/80 bg-rc-accent-start/15 text-white"
+                        : "border-rc-border bg-rc-bg/60 text-rc-muted hover:text-rc-text"
+                    )}
+                  >
+                    {f === 60 ? "60fps Pro" : "30 fps"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-rc-md border border-rc-border bg-rc-bg/70 p-4 font-mono text-xs text-rc-muted space-y-1">
-            <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
-            <p>1080 × 1920 · 30 fps · H.264 MP4 · Frames {doc.trim.from}–{doc.trim.to}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-sans text-sm font-medium text-rc-text">{clipTitle}</p>
+              {exportPriorityLane === "priority" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rc-gradient px-2 py-0.5 font-sans text-[10px] font-bold text-white">
+                  <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+                  Priority
+                </span>
+              )}
+            </div>
+            <p>{exportAspect} · {exportQuality} · {exportFps} fps · H.264 MP4 · Frames {doc.trim.from}–{doc.trim.to}</p>
             <p>{doc.words.length} word cues · {doc.effects.length} effects · Look: {doc.colour.preset}</p>
-            <p>Loudness Target: {doc.audioMix?.targetLufs ?? -14} LUFS · {(doc.audioTracks ?? []).length} audio · {(doc.imageOverlays ?? []).length} images</p>
+            <p>
+              Loudness: {doc.audioMix?.targetLufs ?? -14} LUFS
+              {doc.audioMix?.voiceEnhance ? " · Studio Mic ON" : ""} · {(doc.audioTracks ?? []).length} audio · {(doc.imageOverlays ?? []).length} images
+            </p>
+          </div>
+
+          {/* Caption Downloads: SRT & VTT */}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => {
+                const srt = buildSrtFromWords(doc.words, doc.fps, 4);
+                if (!srt) {
+                  toast.warning("No captions to export", "Add word cues first.");
+                  return;
+                }
+                downloadSrtFile(`${doc.clipId}.srt`, srt);
+                toast.success("SRT downloaded");
+              }}
+            >
+              Download SRT
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => {
+                const vtt = buildVttFromWords(doc.words, doc.fps, 4);
+                if (!vtt) {
+                  toast.warning("No captions to export", "Add word cues first.");
+                  return;
+                }
+                downloadVttFile(`${doc.clipId}.vtt`, vtt);
+                toast.success("WebVTT downloaded");
+              }}
+            >
+              Download VTT
+            </Button>
           </div>
 
           {exportError && (
@@ -822,7 +1125,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           )}
 
           {queuePosition !== null && (
-            <div className="flex items-center justify-between rounded-rc-md border border-rc-accent-start/35 bg-rc-accent-start/[0.08] px-4 py-2.5 text-xs">
+            <div className="flex items-center justify-between rounded-rc-md border border-rc-accent-start/35 bg-rc-accent-start/8 px-4 py-2.5 text-xs">
               <span className="font-medium text-rc-text">Waiting in render queue</span>
               <span className="rounded-full bg-rc-accent-start px-2.5 py-0.5 font-mono font-bold text-rc-bg">
                 Position #{queuePosition}
@@ -867,7 +1170,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           </>
         }
       >
-        <pre className="max-h-[55vh] overflow-auto rounded-rc-md border border-rc-border bg-[#08080C] p-4 font-mono text-[11px] leading-relaxed text-rc-text">
+        <pre className="max-h-[55vh] overflow-auto rounded-rc-md border border-rc-border bg-rc-bg p-4 font-mono text-[11px] leading-relaxed text-rc-text">
           {JSON.stringify(doc, null, 2)}
         </pre>
       </Modal>

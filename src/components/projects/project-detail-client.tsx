@@ -7,8 +7,10 @@ import {
   AlertCircle,
   ArrowLeft,
   Clock,
+  Download,
   Film,
   HardDrive,
+  Palette,
   Pencil,
   RefreshCw,
   Sparkles,
@@ -26,11 +28,21 @@ import {
 } from "@/components/ui";
 import { ProjectReelCard } from "./project-reel-card";
 import {
+  applyBrandKitToProject,
+  batchExportProject,
   deleteClip,
   getProject,
+  listBrandKits,
   listClips,
   retryProjectJob,
+  type ApiBrandKit,
+  type ExportAspectRatio,
+  type ExportFps,
+  type ExportQuality,
 } from "@/lib/api";
+import { SKILLS_REGISTRY } from "@/lib/skills-registry";
+import { COLOUR_PRESETS_MAP } from "@/lib/colour-registry";
+import { SUBTITLE_STYLE_REGISTRY } from "@/components/editor/remotion/subtitles";
 import { formatDuration, formatFileSize } from "@/lib/format";
 import type { ApiClip, ApiJob, ApiProject } from "@/types/reel";
 
@@ -58,6 +70,76 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
   const [previewClip, setPreviewClip] = React.useState<ApiClip | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<ApiClip | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [brandKits, setBrandKits] = React.useState<ApiBrandKit[]>([]);
+  const [selectedBrandKitId, setSelectedBrandKitId] = React.useState("");
+  const [isApplyingBrand, setIsApplyingBrand] = React.useState(false);
+
+  // Batch Edit & Export All modal state
+  const [batchOpen, setBatchOpen] = React.useState(false);
+  const [batchSkillId, setBatchSkillId] = React.useState("");
+  const [batchSubtitlePreset, setBatchSubtitlePreset] = React.useState("");
+  const [batchColourPreset, setBatchColourPreset] = React.useState("");
+  const [batchAspect, setBatchAspect] = React.useState<ExportAspectRatio>("9:16");
+  const [batchQuality, setBatchQuality] = React.useState<ExportQuality>("1080p");
+  const [batchFps, setBatchFps] = React.useState<ExportFps>(30);
+  const [isBatchExporting, setIsBatchExporting] = React.useState(false);
+
+  const handleBatchExport = async () => {
+    setIsBatchExporting(true);
+    try {
+      const res = await batchExportProject(projectId, {
+        brandKitId: selectedBrandKitId || undefined,
+        skillId: batchSkillId || undefined,
+        subtitlePreset: batchSubtitlePreset || undefined,
+        colourPreset: batchColourPreset || undefined,
+        aspectRatio: batchAspect,
+        quality: batchQuality,
+        fps: batchFps,
+      });
+      toast.success(
+        `Queued ${res.queuedCount} reels for export`,
+        `Total credits charged: ${res.creditsCharged}.`
+      );
+      setBatchOpen(false);
+      await loadProjectData();
+    } catch (err) {
+      toast.error(
+        "Batch export failed",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setIsBatchExporting(false);
+    }
+  };
+
+  React.useEffect(() => {
+    listBrandKits()
+      .then((kits) => {
+        setBrandKits(kits);
+        if (kits[0]) setSelectedBrandKitId(kits[0]._id);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleApplyBrandKit = async () => {
+    if (!selectedBrandKitId) return;
+    setIsApplyingBrand(true);
+    try {
+      const res = await applyBrandKitToProject(selectedBrandKitId, projectId);
+      toast.success(
+        `Applied "${res.brandKitName}"`,
+        `Updated ${res.appliedCount} ${res.appliedCount === 1 ? "clip" : "clips"} in this project.`
+      );
+      await loadProjectData();
+    } catch (err) {
+      toast.error(
+        "Failed to apply Brand Kit",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setIsApplyingBrand(false);
+    }
+  };
 
   const loadProjectData = React.useCallback(async () => {
     setLoadStatus("loading");
@@ -191,11 +273,49 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
               </div>
             </div>
 
-            <Link href="/upload" className="shrink-0">
-              <Button variant="secondary" leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}>
-                Upload another video
-              </Button>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {brandKits.length > 0 && clips.length > 0 && (
+                <div className="flex items-center gap-1.5 rounded-rc-md border border-rc-border bg-rc-bg/70 p-1">
+                  <select
+                    value={selectedBrandKitId}
+                    aria-label="Select Brand Kit"
+                    onChange={(e) => setSelectedBrandKitId(e.target.value)}
+                    className="h-8 rounded bg-transparent px-2 text-xs text-rc-text outline-none"
+                  >
+                    {brandKits.map((k) => (
+                      <option key={k._id} value={k._id}>
+                        {k.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    isLoading={isApplyingBrand}
+                    leftIcon={<Palette className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => void handleApplyBrandKit()}
+                    className="h-8 px-2.5 text-xs"
+                  >
+                    Apply to all
+                  </Button>
+                </div>
+              )}
+              {clips.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => setBatchOpen(true)}
+                >
+                  Batch Export ({clips.length})
+                </Button>
+              )}
+              <Link href="/upload" className="shrink-0">
+                <Button variant="secondary" leftIcon={<Upload className="h-4 w-4" aria-hidden="true" />}>
+                  Upload another video
+                </Button>
+              </Link>
+            </div>
           </Card>
 
           {project.status === "failed" && (
@@ -310,6 +430,117 @@ function ProjectDetailInner({ projectId }: { projectId: string }) {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* BATCH EDIT & EXPORT ALL MODAL */}
+      <Modal
+        open={batchOpen}
+        onClose={() => !isBatchExporting && setBatchOpen(false)}
+        title={`Batch Edit & Export All (${clips.length} reels)`}
+        description="Apply one Skill, Subtitle style, Colour grade, or Brand Kit to every reel in this project and queue all exports at once."
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={isBatchExporting}
+              onClick={() => setBatchOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              isLoading={isBatchExporting}
+              loadingText="Queueing…"
+              leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => void handleBatchExport()}
+            >
+              Queue {clips.length} Exports
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Apply Skill (optional)</span>
+            <select
+              value={batchSkillId}
+              onChange={(e) => setBatchSkillId(e.target.value)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value="">Keep current</option>
+              {SKILLS_REGISTRY.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Subtitle Preset (optional)</span>
+            <select
+              value={batchSubtitlePreset}
+              onChange={(e) => setBatchSubtitlePreset(e.target.value)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value="">Keep current</option>
+              {SUBTITLE_STYLE_REGISTRY.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Colour Grade (optional)</span>
+            <select
+              value={batchColourPreset}
+              onChange={(e) => setBatchColourPreset(e.target.value)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value="">Keep current</option>
+              {Object.values(COLOUR_PRESETS_MAP).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Aspect Ratio</span>
+            <select
+              value={batchAspect}
+              onChange={(e) => setBatchAspect(e.target.value as ExportAspectRatio)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value="9:16">9:16 Reels / Shorts</option>
+              <option value="1:1">1:1 Feed</option>
+              <option value="4:5">4:5 Instagram</option>
+              <option value="16:9">16:9 YouTube</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Resolution</span>
+            <select
+              value={batchQuality}
+              onChange={(e) => setBatchQuality(e.target.value as ExportQuality)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value="1080p">1080p HD</option>
+              <option value="4k">4K (Pro)</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs">
+            <span className="text-rc-muted">Frame Rate</span>
+            <select
+              value={batchFps}
+              onChange={(e) => setBatchFps(Number(e.target.value) as ExportFps)}
+              className="h-9 w-full rounded-md border border-rc-border bg-rc-bg px-2 text-xs text-rc-text"
+            >
+              <option value={30}>30 fps</option>
+              <option value={60}>60 fps (Pro)</option>
+            </select>
+          </label>
+        </div>
       </Modal>
 
       {/* DELETE MODAL */}

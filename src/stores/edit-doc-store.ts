@@ -208,6 +208,22 @@ interface EditDocStoreState {
     effects: EffectType[];
   }) => void;
   clearSkill: () => void;
+  applyCustomSkill: (skill: {
+    baseSkillId?: string | null;
+    effects?: EffectItem[];
+    colour?: Partial<ColourGrading>;
+    subtitleStyle?: Partial<SubtitleStyleConfig>;
+    audioMix?: Partial<AudioMixConfig>;
+  }) => void;
+  applyTransliteration: (params: {
+    words: WordCue[];
+    bilingualWords?: WordCue[];
+    scriptMode: "original" | "hinglish" | "gujlish";
+    emphasisWords?: string[];
+  }) => void;
+  addBrollOverlays: (items: ImageOverlayItem[]) => void;
+  addAudioTracks: (tracks: AudioTrackItem[]) => void;
+  snapEffectsToBeats: (beatFrames: number[]) => number;
 
   undo: () => void;
   redo: () => void;
@@ -607,6 +623,132 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
         preset: "natural",
       },
     }));
+  },
+
+  applyCustomSkill: (skill) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      skillOverlay: skill.baseSkillId ?? null,
+      ...(skill.colour
+        ? {
+            colour: {
+              ...draft.colour,
+              ...skill.colour,
+            },
+          }
+        : {}),
+      ...(skill.subtitleStyle
+        ? {
+            subtitleStyle: {
+              ...draft.subtitleStyle,
+              ...skill.subtitleStyle,
+            },
+          }
+        : {}),
+      ...(skill.audioMix
+        ? {
+            audioMix: {
+              speechVolume: draft.audioMix?.speechVolume ?? 1,
+              targetLufs: draft.audioMix?.targetLufs ?? -14,
+              ...skill.audioMix,
+            },
+          }
+        : {}),
+      ...(Array.isArray(skill.effects)
+        ? {
+            effects: skill.effects.map((fx, idx) => ({
+              ...fx,
+              id: `fx-custom-${Date.now()}-${idx}`,
+              from: clamp(fx.from, 0, Math.max(0, draft.trim.to - 10)),
+              to: clamp(fx.to, 10, draft.trim.to),
+            })),
+          }
+        : {}),
+    }));
+  },
+
+  applyTransliteration: ({ words, bilingualWords, scriptMode, emphasisWords }) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      words,
+      ...(bilingualWords ? { bilingualWords } : {}),
+      subtitleStyle: {
+        ...draft.subtitleStyle,
+        scriptMode,
+        ...(bilingualWords?.length ? { bilingualEnabled: true } : {}),
+        ...(emphasisWords ? { emphasisWords } : {}),
+      },
+    }));
+  },
+
+  addBrollOverlays: (items) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      imageOverlays: [...(draft.imageOverlays ?? []), ...items],
+    }));
+  },
+
+  addAudioTracks: (tracks) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      audioTracks: [...(draft.audioTracks ?? []), ...tracks],
+    }));
+  },
+
+  snapEffectsToBeats: (beatFrames) => {
+    if (beatFrames.length === 0) return 0;
+    let snappedCount = 0;
+    const findNearest = (target: number) => {
+      let best = beatFrames[0]!;
+      let bestDist = Math.abs(target - best);
+      for (const b of beatFrames) {
+        const d = Math.abs(target - b);
+        if (d < bestDist) {
+          best = b;
+          bestDist = d;
+        }
+      }
+      return best;
+    };
+
+    get().mutateDoc((draft) => {
+      const nextEffects = draft.effects.map((fx) => {
+        if (
+          fx.type === "punch-zoom" ||
+          fx.type === "flash-transition" ||
+          fx.type === "shake-impact" ||
+          fx.type === "whip-pan-left" ||
+          fx.type === "whip-pan-right"
+        ) {
+          const dur = Math.max(8, fx.to - fx.from);
+          const snappedFrom = findNearest(fx.from);
+          snappedCount += 1;
+          return {
+            ...fx,
+            from: clamp(snappedFrom, 0, Math.max(0, draft.trim.to - 8)),
+            to: clamp(snappedFrom + dur, 8, draft.trim.to),
+          };
+        }
+        return fx;
+      });
+
+      // Add subtle beat markers for visual snapping on timeline (max 16)
+      const nonBeatMarkers = (draft.markers ?? []).filter((m) => !m.id.startsWith("beat-"));
+      const beatMarkers: MarkerItem[] = beatFrames.slice(0, 16).map((frame, idx) => ({
+        id: `beat-${idx}-${frame}`,
+        frame,
+        label: `Beat ${idx + 1}`,
+        color: "#60A5FA",
+      }));
+
+      return {
+        ...draft,
+        effects: nextEffects,
+        markers: [...nonBeatMarkers, ...beatMarkers],
+      };
+    });
+
+    return snappedCount;
   },
 
   undo: () => {

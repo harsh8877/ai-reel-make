@@ -169,13 +169,26 @@ export async function extractFilmstripThumbnails(
 }
 
 /**
- * Applies EBU R128 loudness normalization (`-14`, `-16`, or `-23` LUFS) via FFmpeg `loudnorm`.
+ * Applies optional Studio Voice Enhance (highpass + denoise + presence EQ + compressor)
+ * and EBU R128 loudness normalization (`-14`, `-16`, or `-23` LUFS) via FFmpeg.
  */
 export async function normalizeLoudness(
   inputMp4Path: string,
   outputMp4Path: string,
-  targetLufs: -14 | -16 | -23
+  targetLufs: -14 | -16 | -23,
+  voiceEnhance = false
 ): Promise<void> {
+  const filters: string[] = [];
+  if (voiceEnhance) {
+    filters.push(
+      "highpass=f=80",
+      "afftdn=nf=-25",
+      "equalizer=f=3200:t=q:w=1.2:g=3",
+      "acompressor=threshold=-18dB:ratio=3:attack=5:release=60"
+    );
+  }
+  filters.push(`loudnorm=I=${targetLufs}:TP=-1.5:LRA=11`);
+
   await execFileAsync(
     env.FFMPEG_PATH,
     [
@@ -185,7 +198,7 @@ export async function normalizeLoudness(
       "-c:v",
       "copy",
       "-af",
-      `loudnorm=I=${targetLufs}:TP=-1.5:LRA=11`,
+      filters.join(","),
       "-c:a",
       "aac",
       "-b:a",
@@ -197,6 +210,35 @@ export async function normalizeLoudness(
     {
       timeout: 5 * 60 * 1000,
       maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+}
+
+/**
+ * Synthesizes clean studio-grade royalty-free WAV SFX (whoosh / pop / riser) via FFmpeg.
+ */
+export async function synthesizeSfxWav(
+  kind: "whoosh" | "pop" | "riser",
+  outputWavPath: string
+): Promise<void> {
+  let lavfi = "";
+  if (kind === "whoosh") {
+    lavfi =
+      "anoisesrc=d=0.45:c=pink:r=44100:a=0.45,bandpass=f=900:w=1200,afade=t=in:st=0:d=0.14,afade=t=out:st=0.22:d=0.23";
+  } else if (kind === "pop") {
+    lavfi =
+      "aevalsrc='0.75*sin(2*PI*(520-340*t)*t)*exp(-22*t)':s=44100:d=0.18";
+  } else {
+    lavfi =
+      "aevalsrc='0.35*sin(2*PI*(180+620*t*t)*t)*min(1\\,t*2.2)':s=44100:d=0.95,afade=t=out:st=0.72:d=0.23";
+  }
+
+  await execFileAsync(
+    env.FFMPEG_PATH,
+    ["-y", "-f", "lavfi", "-i", lavfi, "-ar", "44100", "-ac", "1", outputWavPath],
+    {
+      timeout: 30_000,
+      maxBuffer: 2 * 1024 * 1024,
     }
   );
 }

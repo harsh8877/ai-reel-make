@@ -50,10 +50,12 @@ export function ProjectReelCard({ clip, onPreview, onDelete }: ProjectReelCardPr
 
         {/* Top badges */}
         <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-rc-bg/80 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
-            <Flame className="h-3 w-3 text-rc-accent-start" aria-hidden="true" />
-            {clip.viralScore}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-rc-bg/80 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+              <Flame className="h-3 w-3 text-rc-accent-start" aria-hidden="true" />
+              {clip.hookAnalysis ? `${clip.hookAnalysis.totalScore}/100 Hook` : clip.viralScore}
+            </span>
+          </div>
           <span
             className={cn(
               "rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] backdrop-blur-md",

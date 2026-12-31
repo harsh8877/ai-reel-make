@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FolderOpen,
   HardDrive,
+  Palette,
   Receipt,
   RefreshCw,
   Save,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
 import { AuthGate } from "@/components/auth/auth-gate";
+import { BrandKitSection } from "./brand-kit-section";
 import {
   Button,
   Card,
@@ -50,7 +52,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import type { ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type SettingsTab = "profile" | "library" | "plans" | "history";
+type SettingsTab = "profile" | "library" | "brand" | "plans" | "history";
 
 declare global {
   interface Window {
@@ -409,6 +411,11 @@ function SettingsWorkspace() {
               id: "library",
               label: `Projects (${projects.length})`,
               icon: <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+            {
+              id: "brand",
+              label: "Brand Kit",
+              icon: <Palette className="h-3.5 w-3.5" aria-hidden="true" />,
             },
             {
               id: "plans",
@@ -786,6 +793,11 @@ function SettingsWorkspace() {
             })}
           </div>
         </div>
+      )}
+
+      {/* TAB: BRAND KIT */}
+      {tab === "brand" && (
+        <BrandKitSection plan={profile?.plan === "pro" ? "pro" : "free"} />
       )}
 
       {/* TAB 4: BILLING HISTORY */}
