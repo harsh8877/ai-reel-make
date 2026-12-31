@@ -29,7 +29,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/package-lock.json ./server/
 
-RUN npm ci && npm --prefix server ci
+RUN npm install --no-audit --no-fund && npm --prefix server install --no-audit --no-fund
 
 # Copy shared frontend Remotion composition + backend source
 COPY tsconfig.json ./
