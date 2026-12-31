@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.env
+.env.local
+.env.*
+server/node_modules
+server/dist
+server/.env
+server/.env.*
+*.log
+*.tsbuildinfo
