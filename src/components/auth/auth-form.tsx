@@ -402,7 +402,7 @@ export function AuthForm({
   if (embedded) return content;
 
   return (
-    <Card padding="lg" className="w-full">
+    <Card padding="lg" variant="glass" className="w-full shadow-rc-lg">
       {content}
     </Card>
   );

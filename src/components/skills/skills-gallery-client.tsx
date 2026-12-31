@@ -59,7 +59,7 @@ export function SkillsGalleryClient() {
           </div>
           <h1 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
             Browse the{" "}
-            <span className="bg-rc-gradient bg-clip-text font-normal italic text-transparent">
+            <span className="font-serif text-[1.14em] font-normal italic text-rc-gradient">
               Skills gallery.
             </span>
           </h1>

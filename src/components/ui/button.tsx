@@ -24,13 +24,13 @@ export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-rc-gradient text-white shadow-rc-glow hover:brightness-110 hover:shadow-rc-glow-strong active:brightness-95 active:scale-[0.98] border border-white/10",
+    "rc-btn-sheen bg-rc-gradient text-white shadow-rc-glow hover:brightness-[1.08] hover:shadow-rc-glow-strong active:brightness-95 active:scale-[0.98] border border-white/15",
   secondary:
-    "bg-rc-raised text-rc-text border border-rc-border shadow-rc-sm hover:bg-[#242432] hover:border-white/15 active:bg-[#191922] active:scale-[0.98]",
+    "bg-rc-raised/90 text-rc-text border border-white/10 shadow-rc-sm hover:bg-[#222230] hover:border-white/20 active:bg-[#161620] active:scale-[0.98]",
   outline:
-    "bg-transparent text-rc-text border border-rc-border-strong hover:bg-white/5 hover:border-white/25 active:bg-white/9 active:scale-[0.98]",
+    "bg-transparent text-rc-text border border-rc-border-strong hover:bg-white/[0.06] hover:border-white/28 active:bg-white/[0.1] active:scale-[0.98]",
   ghost:
-    "bg-transparent text-rc-muted border border-transparent hover:text-rc-text hover:bg-white/6 active:bg-white/10 active:scale-[0.98]",
+    "bg-transparent text-rc-muted border border-transparent hover:text-rc-text hover:bg-white/[0.06] active:bg-white/[0.1] active:scale-[0.98]",
   danger:
     "bg-rc-danger/15 text-rc-danger border border-rc-danger/30 hover:bg-rc-danger/25 hover:border-rc-danger/50 active:bg-rc-danger/30 active:scale-[0.98]",
 };

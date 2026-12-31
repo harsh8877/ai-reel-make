@@ -114,26 +114,35 @@ export function LandingPage() {
 
       <main>
         {/* HERO */}
-        <section className="relative overflow-hidden border-b border-rc-border">
-          {/* Subtle gradient glow behind hero */}
+        <section className="relative overflow-hidden border-b border-white/[0.07]">
+          {/* Dual ambient studio key-lights behind hero */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-0 h-140 w-240 -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,69,0.22)_0%,rgba(255,61,119,0.16)_38%,transparent_70%)] blur-[60px]"
+            className="pointer-events-none absolute left-1/2 top-0 h-[560px] w-[1040px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,69,0.22)_0%,rgba(255,61,119,0.17)_38%,transparent_72%)] blur-[72px]"
           />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-35" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-40 top-24 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgba(255,61,119,0.14)_0%,transparent_70%)] blur-[80px]"
+          />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop rc-grid-fade opacity-55" />
 
           <div className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10 lg:px-8 lg:py-24">
             {/* Hero Copy */}
             <Reveal className="space-y-6 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-rc-raised/90 px-3.5 py-1.5 text-xs font-medium text-rc-text shadow-rc-sm">
-                <Sparkles className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-rc-raised/80 px-4 py-1.5 text-xs font-medium text-rc-text shadow-[0_6px_20px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl">
+                <span className="h-1.5 w-1.5 rounded-full bg-rc-accent-start shadow-[0_0_8px_rgba(255,122,69,0.85)]" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-[#FF9566]" aria-hidden="true" />
                 <span>Short-form studio for long-form creators</span>
               </div>
 
-              <h1 className="font-heading text-4xl font-bold leading-[1.06] tracking-[-0.035em] text-rc-text sm:text-5xl lg:text-[64px]">
+              <h1 className="font-heading text-4xl font-bold leading-[1.04] tracking-[-0.04em] text-rc-text sm:text-5xl lg:text-[68px]">
                 One long video.
                 <br />
-                Crisp <span className="text-rc-gradient">9:16 reels</span> ready to edit.
+                Crisp{" "}
+                <span className="font-serif text-[1.14em] font-normal italic tracking-[-0.015em] text-rc-gradient">
+                  9:16 reels
+                </span>{" "}
+                ready to edit.
               </h1>
 
               <p className="mx-auto max-w-xl text-[15px] leading-relaxed text-rc-muted sm:text-[17px] lg:mx-0">
@@ -274,18 +283,30 @@ export function LandingPage() {
                       </p>
                     </div>
 
-                    {/* CSS framing diagram */}
-                    <div className="relative overflow-hidden rounded-[14px] border border-rc-border bg-rc-bg p-5">
-                      <div className="mx-auto flex h-32 max-w-md items-center justify-center rounded-[10px] border border-white/10 bg-rc-surface relative overflow-hidden">
-                        <div className="absolute inset-0 rc-grid-backdrop opacity-50" />
-                        <div className="relative z-10 flex h-full w-20 flex-col items-center justify-center border-x-2 border-rc-accent-start bg-rc-accent-start/10">
-                          <div className="h-7 w-7 rounded-full bg-white/30" />
-                          <div className="mt-1 h-8 w-12 rounded-t-rc-lg bg-white/20" />
-                          <span className="absolute top-1.5 rounded bg-rc-accent-start px-1.5 py-0.5 font-mono text-[8px] font-bold text-rc-bg">
+                    {/* Real studio footage 16:9 → 9:16 framing visualizer */}
+                    <div className="relative overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#07070b] p-4">
+                      <div className="relative mx-auto aspect-video max-w-md overflow-hidden rounded-[10px] border border-white/10 bg-rc-surface">
+                        {/* Dimmed wide 16:9 background shot */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/images/colour-demo-portrait.jpg"
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none h-full w-full object-cover object-[50%_20%] opacity-30 blur-[1.5px] grayscale-[40%]"
+                        />
+                        {/* Active crisp 9:16 crop window centered on subject */}
+                        <div className="pointer-events-none absolute inset-y-0 left-1/2 w-[31.6%] -translate-x-1/2 overflow-hidden border-x-2 border-rc-accent-start shadow-[0_0_28px_rgba(255,122,69,0.35)]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src="/images/colour-demo-portrait.jpg"
+                            alt="Smart 9:16 vertical crop locked on speaker"
+                            className="h-full w-full object-cover object-[50%_20%] contrast-[1.06] saturate-[1.08]"
+                          />
+                          <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-rc-gradient px-2 py-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-white shadow-rc-glow">
                             9:16
                           </span>
                         </div>
-                        <span className="absolute bottom-2 right-2 font-mono text-[10px] text-rc-muted">
+                        <span className="pointer-events-none absolute bottom-2 right-2.5 rounded-full border border-white/12 bg-black/65 px-2 py-0.5 font-mono text-[9.5px] text-white/75 backdrop-blur-sm">
                           16:9 Source
                         </span>
                       </div>
@@ -480,7 +501,7 @@ export function LandingPage() {
               </p>
               <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
                 One shot,{" "}
-                <span className="bg-rc-gradient bg-clip-text font-normal italic text-transparent">
+                <span className="font-serif text-[1.15em] font-normal italic text-rc-gradient">
                   16 looks.
                 </span>
               </h2>
@@ -504,7 +525,7 @@ export function LandingPage() {
               </p>
               <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
                 See the{" "}
-                <span className="bg-rc-gradient bg-clip-text font-normal italic text-transparent">
+                <span className="font-serif text-[1.15em] font-normal italic text-rc-gradient">
                   skills.
                 </span>
               </h2>
@@ -543,10 +564,14 @@ export function LandingPage() {
         {/* BOTTOM CTA */}
         <section className="px-4 pb-20 sm:px-6 lg:px-8">
           <Reveal className="mx-auto max-w-7xl">
-            <div className="relative overflow-hidden rounded-rc-lg border border-white/10 bg-rc-surface px-6 py-12 text-center shadow-rc-lg sm:px-12 sm:py-16">
+            <div className="rc-card-sheen relative overflow-hidden rounded-[26px] border border-white/[0.12] bg-rc-surface px-6 py-14 text-center shadow-rc-lg sm:px-12 sm:py-20">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 h-64 w-130 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rc-gradient opacity-20 blur-[90px]"
+                className="pointer-events-none absolute inset-0 rc-grid-backdrop rc-grid-fade opacity-35"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-rc-gradient opacity-22 blur-[100px]"
               />
               <div className="relative z-10 mx-auto max-w-2xl space-y-5">
                 <h2 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-4xl">
@@ -630,10 +655,10 @@ export function LandingPage() {
           </nav>
         </div>
 
-        <div className="border-t border-rc-border">
+        <div className="border-t border-white/[0.06]">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-rc-muted sm:flex-row sm:items-center sm:px-6 lg:px-8">
-            <span>© {new Date().getFullYear()} ReelCraft. Working prototype.</span>
-            <span>Built with Next.js, Tailwind CSS, Framer Motion & Zustand.</span>
+            <span>© {new Date().getFullYear()} ReelCraft Studio. All rights reserved.</span>
+            <span>Private cloud storage · Automatic 7-day export retention.</span>
           </div>
         </div>
       </footer>

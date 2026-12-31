@@ -23,7 +23,6 @@ const APP_LINKS = [
   { href: "/projects", label: "Projects" },
   { href: "/generate", label: "Generate" },
   { href: "/settings", label: "Account" },
-  { href: "/styleguide", label: "Styleguide" },
 ] as const;
 
 interface AppHeaderProps {
@@ -57,25 +56,30 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-rc-border bg-rc-bg/75 backdrop-blur-xl supports-backdrop-filter:bg-rc-bg/65">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-rc-bg/72 backdrop-blur-2xl supports-backdrop-filter:bg-rc-bg/62">
+      {/* Hairline subtle specular top edge across nav */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-white/12 to-transparent"
+      />
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <BrandLogo showBadge={false} className="shrink-0" />
 
         {/* Desktop navigation */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-0.5 rounded-rc-md border border-rc-border bg-rc-surface/80 p-1 lg:flex"
+          className="hidden items-center gap-0.5 rounded-full border border-white/[0.09] bg-rc-surface/85 px-1.5 py-1 shadow-rc-sm lg:flex"
         >
           {SECTION_LINKS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2 text-[12px] font-medium text-rc-muted transition-colors hover:bg-white/6 hover:text-rc-text rc-focus-ring"
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-medium text-rc-muted transition-colors hover:bg-white/[0.06] hover:text-rc-text rc-focus-ring"
             >
               {item.label}
             </Link>
           ))}
-          <span className="mx-0.5 h-4 w-px bg-rc-border" aria-hidden="true" />
+          <span className="mx-1 h-3.5 w-px bg-white/10" aria-hidden="true" />
           {APP_LINKS.map((item) => {
             const isActive = pathname.startsWith(item.href);
             return (
@@ -83,13 +87,18 @@ export function AppHeader({ onUploadClick }: AppHeaderProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2 text-[12px] font-medium transition-colors rc-focus-ring",
-                  isActive
-                    ? "border border-white/10 bg-rc-raised text-rc-text shadow-rc-sm"
-                    : "border border-transparent text-rc-muted hover:bg-white/6 hover:text-rc-text"
+                  "relative inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-medium transition-colors rc-focus-ring",
+                  isActive ? "text-white" : "text-rc-muted hover:bg-white/[0.06] hover:text-rc-text"
                 )}
               >
-                {item.label}
+                {isActive && (
+                  <motion.span
+                    layoutId="header-active-pill"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-full border border-white/15 bg-rc-raised shadow-rc-sm"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </Link>
             );
           })}

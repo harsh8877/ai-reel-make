@@ -18,9 +18,14 @@ export default function LoginPage() {
   }, [loading, user, router]);
 
   return (
-    <div className="min-h-screen bg-rc-bg text-rc-text">
+    <div className="relative min-h-screen overflow-hidden bg-rc-bg text-rc-text">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-24 h-96 w-[620px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,122,69,0.18)_0%,rgba(255,61,119,0.14)_40%,transparent_72%)] blur-[72px]"
+      />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop rc-grid-fade opacity-35" />
       <AppHeader />
-      <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md items-center justify-center px-4 py-12">
+      <main className="relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] max-w-md items-center justify-center px-4 py-12">
         <AuthForm onSuccess={() => router.push("/projects")} />
       </main>
     </div>

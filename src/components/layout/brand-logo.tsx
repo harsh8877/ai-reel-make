@@ -15,15 +15,15 @@ export function BrandLogo({ className, showBadge = false }: BrandLogoProps) {
         className
       )}
     >
-      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-rc-md bg-rc-gradient shadow-rc-glow transition-transform duration-200 group-hover:scale-105">
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-white/20 bg-rc-gradient shadow-rc-glow transition-all duration-200 group-hover:scale-105 group-hover:shadow-rc-glow-strong">
         {/* Stylized 9:16 crop frame + play cut mark */}
         <svg
-          width="18"
-          height="18"
+          width="17"
+          height="17"
           viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
-          className="text-white"
+          className="text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
         >
           <rect
             x="6.5"
@@ -32,7 +32,7 @@ export function BrandLogo({ className, showBadge = false }: BrandLogoProps) {
             height="18"
             rx="3"
             stroke="currentColor"
-            strokeWidth="2.2"
+            strokeWidth="2.1"
           />
           <path
             d="M10.5 9.2L15.2 12L10.5 14.8V9.2Z"

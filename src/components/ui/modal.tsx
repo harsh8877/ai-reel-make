@@ -113,7 +113,7 @@ export function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              "relative z-10 w-full overflow-hidden rounded-rc-lg border border-white/10 bg-rc-surface shadow-rc-lg outline-none",
+              "rc-card-sheen relative z-10 w-full overflow-hidden rounded-rc-lg border border-white/12 bg-rc-surface/95 backdrop-blur-2xl shadow-rc-lg outline-none",
               sizeClasses[size],
               className
             )}
@@ -156,7 +156,7 @@ export function Modal({
 
             {/* Footer */}
             {footer && (
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-rc-border bg-[#111118] px-6 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-rc-border bg-rc-surface px-6 py-4">
                 {footer}
               </div>
             )}

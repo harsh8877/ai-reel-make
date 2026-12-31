@@ -140,14 +140,14 @@ export function ColourLooksShowcase() {
               Graded
             </span>
 
-            {/* Vertical Divider & Handle */}
+            {/* Vertical Divider & Glass Specular Handle */}
             <div
               aria-hidden="true"
               style={{ left: `${splitPct}%` }}
               className="pointer-events-none absolute inset-y-0 -translate-x-1/2"
             >
-              <div className="h-full w-0.5 bg-white/90 shadow-[0_0_12px_rgba(0,0,0,0.7)]" />
-              <div className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-rc-bg/85 text-white shadow-rc-lg backdrop-blur-md">
+              <div className="h-full w-[1.5px] bg-white/95 shadow-[0_0_16px_rgba(255,255,255,0.45),0_0_10px_rgba(0,0,0,0.85)]" />
+              <div className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/45 bg-rc-bg/80 text-white shadow-[0_10px_30px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-xl">
                 <MoveHorizontal className="h-4 w-4" />
               </div>
             </div>

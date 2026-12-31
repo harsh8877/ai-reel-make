@@ -433,13 +433,16 @@ function GenerateWorkspace() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/30 bg-rc-accent-start/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FF8866]">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-rc-accent-start/30 bg-rc-accent-start/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FF9566] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             AI Generation Studio
           </div>
-          <h1 className="font-heading text-3xl font-bold tracking-tight text-rc-text sm:text-4xl">
-            Generate video &amp; images
+          <h1 className="font-heading text-3xl font-bold tracking-[-0.03em] text-rc-text sm:text-5xl">
+            Generate{" "}
+            <span className="font-serif text-[1.12em] font-normal italic text-rc-gradient">
+              video &amp; images
+            </span>
           </h1>
           <p className="max-w-2xl text-sm text-rc-muted">
             Create 4, 6, or 8 second B-roll clips ({pricingMeta.models.video}) and custom overlays (
@@ -598,7 +601,7 @@ function GenerateWorkspace() {
       </div>
 
       {/* Studio Composer */}
-      <Card padding="lg" className="space-y-6">
+      <Card padding="lg" className="space-y-6 border-white/[0.11] bg-rc-surface/92 shadow-rc-md">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Tabs
             items={[
@@ -678,7 +681,7 @@ function GenerateWorkspace() {
                   ? "Describe camera motion, lighting, subject, and mood (e.g. Handheld golden-hour close-up of rain droplets sliding off a neon cafe window in Tokyo, shallow depth of field)…"
                   : "Describe the visual style, composition, and subject (e.g. Minimalist matte-black studio background with warm coral rim light, editorial product photography)…"
               }
-              className="w-full resize-y rounded-[14px] border border-rc-border bg-rc-bg/80 p-3.5 text-sm leading-relaxed text-rc-text placeholder:text-rc-muted/60 rc-focus-ring"
+              className="w-full resize-y rounded-[14px] border border-white/[0.1] bg-[#07070b]/90 p-4 text-sm leading-relaxed text-rc-text placeholder:text-rc-muted/55 transition-all focus:border-rc-accent-start/55 focus:shadow-[0_0_0_3px_rgba(255,122,69,0.14)] outline-none"
             />
           </div>
 

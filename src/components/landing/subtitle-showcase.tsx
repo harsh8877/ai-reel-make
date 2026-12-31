@@ -157,11 +157,23 @@ export function SubtitleShowcase() {
         <Card
           padding="none"
           className={cn(
-            "relative flex min-h-85 flex-col justify-between overflow-hidden border border-white/10 bg-linear-to-br p-6 sm:min-h-95 sm:p-10",
+            "relative flex min-h-85 flex-col justify-between overflow-hidden border border-white/[0.12] bg-linear-to-br p-6 sm:min-h-95 sm:p-10",
             preset.backdrop
           )}
         >
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop opacity-50" />
+          {/* Real studio footage blurred backdrop so legibility is judged on real video */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/colour-demo-portrait.jpg"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-[50%_22%] opacity-28 blur-[10px] saturate-75"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-linear-to-b from-black/55 via-black/35 to-black/72"
+          />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 rc-grid-backdrop rc-grid-fade opacity-45" />
 
           {/* Top caption chrome */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs text-rc-muted">

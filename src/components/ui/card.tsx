@@ -17,12 +17,14 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const variantStyles: Record<CardVariant, string> = {
-  default: "bg-rc-surface border border-rc-border shadow-rc-sm",
-  raised: "bg-rc-raised border border-white/10 shadow-rc-md",
+  default:
+    "bg-rc-surface/95 border border-white/[0.08] shadow-rc-sm rc-card-sheen",
+  raised:
+    "bg-rc-raised/95 border border-white/[0.11] shadow-rc-md rc-card-sheen",
   interactive:
-    "bg-rc-surface border border-rc-border shadow-rc-sm transition-all duration-200 hover:bg-rc-raised hover:border-white/15 hover:shadow-rc-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] active:border-rc-accent-start/40 cursor-pointer",
+    "bg-rc-surface/95 border border-white/[0.08] shadow-rc-sm rc-card-sheen transition-all duration-250 hover:bg-rc-raised hover:border-white/[0.18] hover:shadow-rc-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] active:border-rc-accent-start/40 cursor-pointer",
   glass:
-    "bg-rc-surface/75 backdrop-blur-xl border border-white/10 shadow-rc-md",
+    "bg-rc-surface/68 backdrop-blur-2xl border border-white/[0.11] shadow-rc-md rc-card-sheen",
 };
 
 const paddingStyles: Record<NonNullable<CardProps["padding"]>, string> = {
