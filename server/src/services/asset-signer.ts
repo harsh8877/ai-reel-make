@@ -37,6 +37,9 @@ export async function signEditDocMediaUrls(
     new Set([
       ...(editDoc.audioTracks ?? []).map((t) => t.assetId),
       ...(editDoc.imageOverlays ?? []).map((i) => i.assetId),
+      ...(editDoc.elements ?? [])
+        .map((e) => e.assetId)
+        .filter((id): id is string => Boolean(id)),
       ...(editDoc.brandOverlay?.logoAssetId ? [editDoc.brandOverlay.logoAssetId] : []),
       ...(editDoc.bgRemoval?.backgroundAssetId ? [editDoc.bgRemoval.backgroundAssetId] : []),
     ])
@@ -97,6 +100,12 @@ export async function signEditDocMediaUrls(
     url: urlMap.get(overlay.assetId) ?? overlay.url,
   }));
 
+  const elements = editDoc.elements?.map((el) =>
+    el.assetId
+      ? { ...el, url: urlMap.get(el.assetId) ?? el.url }
+      : el
+  );
+
   const brandOverlay = editDoc.brandOverlay
     ? {
         ...editDoc.brandOverlay,
@@ -131,6 +140,7 @@ export async function signEditDocMediaUrls(
     effects: signedEffects,
     ...(audioTracks ? { audioTracks } : {}),
     ...(imageOverlays ? { imageOverlays } : {}),
+    ...(elements ? { elements } : {}),
     ...(brandOverlay ? { brandOverlay } : {}),
     ...(bgRemoval ? { bgRemoval } : {}),
   };

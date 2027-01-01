@@ -259,6 +259,37 @@ export interface BgRemovalConfig {
   transparentVideoUrl?: string;
 }
 
+export type ElementKind = "shape" | "graphic" | "photo" | "video";
+
+export type ElementBlendMode = "normal" | "screen" | "overlay" | "multiply";
+
+export interface ElementOverlayItem {
+  id: string;
+  kind: ElementKind;
+  presetId: string;
+  name: string;
+  /** Normalized canvas position (0..1) */
+  x: number;
+  y: number;
+  /** Width relative to frame width (0.05..1.5) */
+  scale: number;
+  /** Degrees (-180..180) */
+  rotation: number;
+  opacity: number;
+  from: number;
+  to: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+  color?: string;
+  accentColor?: string;
+  strokeWidth?: number;
+  /** Optional uploaded photo asset ID & signed URL */
+  assetId?: string;
+  url?: string;
+  blendMode?: ElementBlendMode;
+  label?: string;
+}
+
 /**
  * Canonical JSON edit document persisted in Zustand with frame-based timing (fps: 30).
  */
@@ -278,6 +309,8 @@ export interface EditDoc {
   audioTracks?: AudioTrackItem[];
   /** Uploaded image overlays placed on the timeline. */
   imageOverlays?: ImageOverlayItem[];
+  /** Canva-style Elements (shapes, graphics, photo backdrops, animated video overlays). */
+  elements?: ElementOverlayItem[];
   /** Master speech gain and export EBU R128 loudness preset (-14 / -16 / -23 LUFS). */
   audioMix?: AudioMixConfig;
   /** Selected cover frame and optional overlay headline styling. */

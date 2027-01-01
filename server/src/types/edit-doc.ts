@@ -237,6 +237,33 @@ export interface BgRemovalConfig {
   transparentVideoUrl?: string;
 }
 
+export type ElementKind = "shape" | "graphic" | "photo" | "video";
+
+export type ElementBlendMode = "normal" | "screen" | "overlay" | "multiply";
+
+export interface ElementOverlayItem {
+  id: string;
+  kind: ElementKind;
+  presetId: string;
+  name: string;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+  from: number;
+  to: number;
+  fadeInFrames: number;
+  fadeOutFrames: number;
+  color?: string;
+  accentColor?: string;
+  strokeWidth?: number;
+  assetId?: string;
+  url?: string;
+  blendMode?: ElementBlendMode;
+  label?: string;
+}
+
 export interface EditDoc {
   clipId: string;
   fps: 30;
@@ -247,6 +274,7 @@ export interface EditDoc {
   bgRemoval?: BgRemovalConfig;
   audioTracks?: AudioTrackItem[];
   imageOverlays?: ImageOverlayItem[];
+  elements?: ElementOverlayItem[];
   audioMix?: AudioMixConfig;
   cover?: CoverConfig;
   skillOverlay?: string | null;

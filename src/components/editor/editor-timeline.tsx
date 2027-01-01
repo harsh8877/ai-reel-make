@@ -1027,6 +1027,40 @@ export function EditorTimeline({
             </div>
           )}
 
+          {/* Canva-style Elements Track (only shown when elements exist) */}
+          {(doc.elements ?? []).length > 0 && (
+            <div className="relative h-6 rounded-md border border-white/5 bg-rc-bg/60">
+              {(doc.elements ?? []).map((el) => {
+                const left = (el.from / safeTotal) * 100;
+                const width = Math.max(
+                  1.5,
+                  ((el.to - el.from) / safeTotal) * 100,
+                );
+                return (
+                  <button
+                    key={el.id}
+                    type="button"
+                    onClick={() => onSeek(el.from)}
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`${el.name} (${el.kind} · ${el.from}–${el.to}f)`}
+                    className="absolute inset-y-0.5 flex items-center overflow-hidden truncate rounded-sm border border-rc-warning/55 bg-rc-warning/18 px-1.5 text-[9px] font-medium text-[#FEF3C7] hover:bg-rc-warning/30"
+                  >
+                    <span className="truncate">
+                      {el.kind === "video"
+                        ? "▶ "
+                        : el.kind === "photo"
+                          ? "▣ "
+                          : el.kind === "graphic"
+                            ? "✦ "
+                            : "◆ "}
+                      {el.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Vertical Playhead Needle */}
           <div
             aria-hidden="true"

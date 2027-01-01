@@ -258,6 +258,33 @@ const bgRemovalSchema = z.object({
   transparentVideoUrl: z.string().optional(),
 });
 
+const elementOverlayItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(120),
+    kind: z.enum(["shape", "graphic", "photo", "video"]),
+    presetId: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(160),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    scale: z.number().min(0.05).max(1.5),
+    rotation: z.number().min(-180).max(180),
+    opacity: z.number().min(0).max(1),
+    from: z.number().int().min(0),
+    to: z.number().int().positive(),
+    fadeInFrames: z.number().int().min(0).max(180),
+    fadeOutFrames: z.number().int().min(0).max(180),
+    color: z.string().trim().max(40).optional(),
+    accentColor: z.string().trim().max(40).optional(),
+    strokeWidth: z.number().min(0).max(24).optional(),
+    assetId: z.string().trim().max(120).optional(),
+    url: z.string().optional(),
+    blendMode: z.enum(["normal", "screen", "overlay", "multiply"]).optional(),
+    label: z.string().trim().max(60).optional(),
+  })
+  .refine((el) => el.to > el.from, {
+    message: "Element `to` frame must be greater than `from` frame",
+  });
+
 export const editDocSchema = z.object({
   clipId: z.string().trim().min(1),
   fps: z.literal(30),
@@ -268,6 +295,7 @@ export const editDocSchema = z.object({
   bgRemoval: bgRemovalSchema.optional(),
   audioTracks: z.array(audioTrackItemSchema).max(40).optional(),
   imageOverlays: z.array(imageOverlayItemSchema).max(40).optional(),
+  elements: z.array(elementOverlayItemSchema).max(60).optional(),
   audioMix: audioMixSchema.optional(),
   cover: coverConfigSchema.optional(),
   skillOverlay: z.string().trim().max(80).nullable().optional(),

@@ -15,6 +15,7 @@ import { getActiveWordLine, MAX_WORDS_PER_LINE, SubtitleRenderer } from "./subti
 import { getEffectDefinition } from "./effects/registry";
 import { resolveCropAtFrame } from "@/lib/crop-math";
 import { SkillArtwork } from "@/components/skills/skill-artwork";
+import { ElementCanvasLayer } from "./element-renderer";
 
 export interface ReelCompositionProps {
   doc: EditDoc;
@@ -370,6 +371,11 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           </div>
         );
       })}
+
+      {/* Canva-style Elements (Shapes, Graphics, Photo Backdrops & Motion Video Overlays) */}
+      {(doc.elements ?? []).length > 0 && (
+        <ElementCanvasLayer elements={doc.elements ?? []} frame={frame} fps={fps} />
+      )}
 
       {/* Brand Kit Watermark Logo & Intro / Outro Card */}
       {doc.brandOverlay?.logoUrl && (

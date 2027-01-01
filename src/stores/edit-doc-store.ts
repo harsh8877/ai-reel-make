@@ -11,6 +11,7 @@ import type {
   EditDoc,
   EffectItem,
   EffectType,
+  ElementOverlayItem,
   ImageOverlayItem,
   MarkerItem,
   SegmentItem,
@@ -191,6 +192,9 @@ interface EditDocStoreState {
   addImageOverlay: (overlay: ImageOverlayItem) => void;
   updateImageOverlay: (id: string, patch: Partial<ImageOverlayItem>) => void;
   removeImageOverlay: (id: string) => void;
+  addElement: (element: ElementOverlayItem) => void;
+  updateElement: (id: string, patch: Partial<ElementOverlayItem>) => void;
+  removeElement: (id: string) => void;
   updateAudioMix: (patch: Partial<AudioMixConfig>) => void;
   updateCover: (patch: Partial<CoverConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
@@ -454,6 +458,36 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     get().mutateDoc((draft) => ({
       ...draft,
       imageOverlays: (draft.imageOverlays ?? []).filter((img) => img.id !== id),
+    }));
+  },
+
+  addElement: (element) => {
+    const total = get().totalFrames;
+    const from = clamp(Math.round(element.from), 0, Math.max(0, total - 10));
+    const to = clamp(Math.round(element.to), from + 10, total);
+    get().mutateDoc((draft) => ({
+      ...draft,
+      elements: [...(draft.elements ?? []), { ...element, from, to }],
+    }));
+  },
+
+  updateElement: (id, patch) => {
+    const total = get().totalFrames;
+    get().mutateDoc((draft) => ({
+      ...draft,
+      elements: (draft.elements ?? []).map((el) => {
+        if (el.id !== id) return el;
+        const from = patch.from !== undefined ? clamp(Math.round(patch.from), 0, total - 10) : el.from;
+        const to = patch.to !== undefined ? clamp(Math.round(patch.to), from + 10, total) : el.to;
+        return { ...el, ...patch, from, to };
+      }),
+    }));
+  },
+
+  removeElement: (id) => {
+    get().mutateDoc((draft) => ({
+      ...draft,
+      elements: (draft.elements ?? []).filter((el) => el.id !== id),
     }));
   },
 

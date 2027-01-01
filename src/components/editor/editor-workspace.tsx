@@ -24,6 +24,7 @@ import {
   Redo2,
   RefreshCw,
   Scissors,
+  Shapes,
   Share2,
   Sparkles,
   Undo2,
@@ -39,6 +40,7 @@ import { BgRemovalPanel } from "./panels/bg-removal-panel";
 import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
+import { ElementsPanel } from "./panels/elements-panel";
 import { CoverPanel } from "./panels/cover-panel";
 import { ClientNotesPanel } from "./panels/client-notes-panel";
 import { HookPanel } from "./panels/hook-panel";
@@ -74,7 +76,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "skills" | "subtitles" | "bg" | "effects" | "colour" | "cleanup" | "media" | "hook" | "notes" | "post";
+type LeftTabId = "skills" | "subtitles" | "bg" | "elements" | "effects" | "colour" | "cleanup" | "media" | "hook" | "notes" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -580,6 +582,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       );
     }
     if (tab === "cleanup") return <CleanupPanel />;
+    if (tab === "elements") return <ElementsPanel />;
     if (tab === "media") return <MediaPanel />;
     if (tab === "hook" && clip) {
       return (
@@ -615,6 +618,8 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
         ? "Subtitles"
       : mobileSheet === "bg"
         ? "Remove Background"
+      : mobileSheet === "elements"
+        ? "Elements"
       : mobileSheet === "effects"
         ? "Effects"
         : mobileSheet === "colour"
@@ -763,6 +768,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
                 { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
                 { id: "bg", label: "BG", icon: <Eraser className="h-3.5 w-3.5" /> },
                 { id: "media", label: "Media", icon: <Music className="h-3.5 w-3.5" /> },
+                { id: "elements", label: "Elements", icon: <Shapes className="h-3.5 w-3.5" /> },
                 { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
                 { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
                 { id: "colour", label: "Tone", icon: <Palette className="h-3.5 w-3.5" /> },
@@ -916,6 +922,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
             { id: "subtitles", label: "Subs", icon: Captions },
             { id: "bg", label: "BG", icon: Eraser },
             { id: "media", label: "Media", icon: Music },
+            { id: "elements", label: "Elements", icon: Shapes },
             { id: "cleanup", label: "Cut", icon: Scissors },
             { id: "effects", label: "FX", icon: Sparkles },
             { id: "colour", label: "Tone", icon: Palette },
@@ -967,6 +974,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           />
         )}
         {mobileSheet === "media" && <MediaPanel />}
+        {mobileSheet === "elements" && <ElementsPanel />}
         {mobileSheet === "cleanup" && <CleanupPanel />}
         {mobileSheet === "effects" && (
           <EffectsPanel
