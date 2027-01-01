@@ -532,3 +532,175 @@ export async function synthesizeSfxWav(
     }
   );
 }
+
+export interface BackgroundCompositeOptions {
+  inputVideoPath: string;
+  outputVideoPath: string;
+  mode: "ai-object" | "ai-person" | "chroma-key";
+  replaceType: "blur" | "solid" | "gradient" | "image" | "transparent";
+  solidColor: string;
+  gradientFrom: string;
+  gradientTo: string;
+  blurAmount: number;
+  feather: number;
+  keyColor: string;
+  similarity: number;
+  smoothness: number;
+  maskVideoPath?: string;
+  maskFps?: number;
+  backgroundImagePath?: string;
+}
+
+function toFfmpegHex(hex: string, fallback = "0B0B0F"): string {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, "").slice(0, 6);
+  return clean.length === 6 ? `0x${clean.toUpperCase()}` : `0x${fallback}`;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, "").slice(0, 6).padEnd(6, "0");
+  return [
+    Number.parseInt(clean.slice(0, 2), 16) || 0,
+    Number.parseInt(clean.slice(2, 4), 16) || 0,
+    Number.parseInt(clean.slice(4, 6), 16) || 0,
+  ];
+}
+
+/**
+ * Composites a clip video with its background removed via either:
+ * - AI grayscale matte video (`alphamerge` with frame-synced `setpts`)
+ * - FFmpeg `chromakey` (+ `despill` for green/blue screens)
+ * Supports `blur`, `solid`, `gradient`, `image`, and `transparent` (dark studio matte for MP4).
+ * Preserves the original audio stream verbatim.
+ */
+export async function compositeBackgroundRemoval(
+  opts: BackgroundCompositeOptions
+): Promise<void> {
+  const info = await probeVideoStreamInfo(opts.inputVideoPath);
+  const rawW = info.width && info.width >= 16 ? info.width : 720;
+  const rawH = info.height && info.height >= 16 ? info.height : 1280;
+  // Cap output height cleanly for fast compositing on low-CPU containers while keeping crisp quality
+  const maxH = env.NODE_ENV === "production" ? 1280 : 1280;
+  const scaleFactor = rawH > maxH ? maxH / rawH : 1;
+  const outW = Math.max(2, Math.floor((rawW * scaleFactor) / 2) * 2);
+  const outH = Math.max(2, Math.floor((rawH * scaleFactor) / 2) * 2);
+
+  const inputs: string[] = ["-i", opts.inputVideoPath];
+  let nextInputIdx = 1;
+
+  let maskInputIdx: number | null = null;
+  if (opts.mode !== "chroma-key") {
+    if (!opts.maskVideoPath) {
+      throw new Error("Mask video path is required for AI background removal.");
+    }
+    inputs.push("-i", opts.maskVideoPath);
+    maskInputIdx = nextInputIdx++;
+  }
+
+  let bgImgInputIdx: number | null = null;
+  if (opts.replaceType === "image") {
+    if (!opts.backgroundImagePath) {
+      throw new Error("Background image path is required for custom image backdrop.");
+    }
+    inputs.push("-loop", "1", "-i", opts.backgroundImagePath);
+    bgImgInputIdx = nextInputIdx++;
+  }
+
+  const filterParts: string[] = [];
+
+  // Split [0:v] explicitly when both foreground cutout and blurred background need it
+  const fgSrcLabel = opts.replaceType === "blur" ? "[v_fg]" : "[0:v]";
+  if (opts.replaceType === "blur") {
+    filterParts.push(`[0:v]fps=30,scale=${outW}:${outH}:flags=fast_bilinear,split=2[v_fg][v_bg]`);
+  }
+
+  // 1. Foreground cutout with alpha channel
+  if (opts.mode === "chroma-key") {
+    const keyHex = toFfmpegHex(opts.keyColor, "00FF00");
+    const sim = Math.max(0.01, Math.min(1, opts.similarity)).toFixed(3);
+    const blend = Math.max(0.0, Math.min(1, opts.smoothness)).toFixed(3);
+    const [r, g, b] = hexToRgb(opts.keyColor);
+    const despillFilter =
+      g > r + 35 && g > b + 35
+        ? ",despill=type=green"
+        : b > r + 35 && b > g + 35
+          ? ",despill=type=blue"
+          : "";
+    const preScale =
+      opts.replaceType === "blur" ? "" : `fps=30,scale=${outW}:${outH}:flags=fast_bilinear,`;
+    filterParts.push(
+      `${fgSrcLabel}${preScale}format=rgba,chromakey=${keyHex}:${sim}:${blend}${despillFilter}[fg]`
+    );
+  } else {
+    const safeMaskFps = Math.max(1, Math.min(60, opts.maskFps ?? 10));
+    const featherSigma = Math.max(0, opts.feather * 8).toFixed(2);
+    const blurPart = Number(featherSigma) >= 0.4 ? `,gblur=sigma=${featherSigma}` : "";
+    const preScale =
+      opts.replaceType === "blur" ? "" : `fps=30,scale=${outW}:${outH}:flags=fast_bilinear,`;
+    filterParts.push(`${fgSrcLabel}${preScale}format=yuva420p[fg_raw]`);
+    filterParts.push(
+      `[${maskInputIdx}:v]setpts=N/(${safeMaskFps}*TB),fps=30,scale=${outW}:${outH}:flags=bilinear,format=gray${blurPart}[mask]`
+    );
+    filterParts.push(`[fg_raw][mask]alphamerge[fg]`);
+  }
+
+  // 2. Background layer
+  if (opts.replaceType === "blur") {
+    const sigma = Math.max(4, Math.min(60, opts.blurAmount)).toFixed(1);
+    filterParts.push(`[v_bg]gblur=sigma=${sigma}:steps=2,format=rgba[bg]`);
+  } else if (opts.replaceType === "image" && bgImgInputIdx !== null) {
+    filterParts.push(
+      `[${bgImgInputIdx}:v]scale=${outW}:${outH}:force_original_aspect_ratio=increase,crop=${outW}:${outH},setsar=1,format=rgba[bg]`
+    );
+  } else if (opts.replaceType === "gradient") {
+    const [r1, g1, b1] = hexToRgb(opts.gradientFrom);
+    const [r2, g2, b2] = hexToRgb(opts.gradientTo);
+    filterParts.push(
+      `color=c=black:s=2x16:r=30,format=rgb24,` +
+        `geq=r='${r1}+(${r2 - r1})*Y/15':g='${g1}+(${g2 - g1})*Y/15':b='${b1}+(${b2 - b1})*Y/15',` +
+        `scale=${outW}:${outH}:flags=bilinear,format=rgba[bg]`
+    );
+  } else if (opts.replaceType === "solid") {
+    const colorHex = toFfmpegHex(opts.solidColor, "FFFFFF");
+    filterParts.push(`color=c=${colorHex}:s=${outW}x${outH}:r=30,format=rgba[bg]`);
+  } else {
+    // "transparent" MP4 fallback: clean dark matte studio backdrop (matches editor canvas)
+    filterParts.push(`color=c=0x0B0B0F:s=${outW}x${outH}:r=30,format=rgba[bg]`);
+  }
+
+  // 3. Composite foreground over background (shortest=1 stops infinite color/image sources cleanly)
+  filterParts.push(`[bg][fg]overlay=0:0:shortest=1:format=auto,format=yuv420p[vout]`);
+
+  await execFileAsync(
+    env.FFMPEG_PATH,
+    [
+      "-y",
+      "-threads",
+      getFfmpegThreads(),
+      ...inputs,
+      "-filter_complex",
+      filterParts.join(";"),
+      "-map",
+      "[vout]",
+      "-map",
+      "0:a:0?",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "23",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "copy",
+      "-shortest",
+      "-movflags",
+      "+faststart",
+      opts.outputVideoPath,
+    ],
+    {
+      timeout: 5 * 60 * 1000,
+      maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+}

@@ -124,6 +124,10 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
   // Split effects: background-layer (text-behind-speaker) vs top overlays (flash, progress, keywords)
   const behindSubtitleEffects = effects.filter((fx) => fx.type === "text-behind-speaker");
   const foregroundEffects = effects.filter((fx) => fx.type !== "text-behind-speaker");
+  const effectiveVideoUrl =
+    doc.bgRemoval?.enabled && doc.bgRemoval.compositedVideoUrl
+      ? doc.bgRemoval.compositedVideoUrl
+      : videoUrl;
 
   return (
     <AbsoluteFill
@@ -141,9 +145,9 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           transformOrigin: objectPosition,
         }}
       >
-        {videoUrl ? (
+        {effectiveVideoUrl ? (
           <OffthreadVideo
-            src={videoUrl}
+            src={effectiveVideoUrl}
             volume={speechVolume}
             style={{
               width: "100%",

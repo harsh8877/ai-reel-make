@@ -14,9 +14,12 @@ const FACE_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 const SEGMENTER_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite";
+const OBJECT_SEGMENTER_MODEL_URL =
+  "https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplab_v3/float32/1/deeplab_v3.tflite";
 
 let faceDetectorPromise: Promise<FaceDetector> | null = null;
 let segmenterPromise: Promise<ImageSegmenter> | null = null;
+let objectSegmenterPromise: Promise<ImageSegmenter> | null = null;
 
 async function getFaceDetector(): Promise<FaceDetector> {
   if (!faceDetectorPromise) {
@@ -49,6 +52,23 @@ async function getImageSegmenter(): Promise<ImageSegmenter> {
     })();
   }
   return segmenterPromise;
+}
+
+async function getObjectSegmenter(): Promise<ImageSegmenter> {
+  if (!objectSegmenterPromise) {
+    objectSegmenterPromise = (async () => {
+      const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
+      return ImageSegmenter.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: OBJECT_SEGMENTER_MODEL_URL,
+        },
+        runningMode: "IMAGE",
+        outputConfidenceMasks: false,
+        outputCategoryMask: true,
+      });
+    })();
+  }
+  return objectSegmenterPromise;
 }
 
 async function loadVideoElement(videoUrl: string): Promise<HTMLVideoElement> {
@@ -373,4 +393,187 @@ export async function generatePersonCutoutPng(params: {
   confidenceMask.close();
 
   return canvas.toDataURL("image/png");
+}
+
+export interface VideoMaskResult {
+  blob: Blob;
+  mimeType: "video/webm" | "video/mp4";
+  maskFps: number;
+  frameCount: number;
+  foregroundCoverage: number;
+}
+
+/**
+ * Generates a compact frame-synced grayscale alpha matte video in the browser:
+ * - `"ai-object"`: MediaPipe DeepLabV3 (products, bottles, hands, pets, people, objects)
+ * - `"ai-person"`: MediaPipe Selfie Segmenter (sharp portrait/creator/hair cutouts)
+ * White pixels (255) keep the subject; black pixels (0) remove the background.
+ * Uses `captureStream(0)` + `requestFrame()` so FFmpeg syncs every frame via `setpts`.
+ */
+export async function generateVideoSegmentationMask(params: {
+  videoUrl: string;
+  mode: "ai-object" | "ai-person";
+  onProgress?: (pct: number, label: string) => void;
+}): Promise<VideoMaskResult> {
+  const { videoUrl, mode, onProgress } = params;
+
+  onProgress?.(4, mode === "ai-object" ? "Loading AI Object model…" : "Loading AI Person model…");
+
+  const [segmenter, video] = await Promise.all([
+    mode === "ai-object" ? getObjectSegmenter() : getImageSegmenter(),
+    loadVideoElement(videoUrl),
+  ]);
+
+  const vw = video.videoWidth || 720;
+  const vh = video.videoHeight || 1280;
+  const duration = Math.max(0.5, video.duration || 1);
+
+  // Even dimensions at compact matte resolution (FFmpeg smoothly upscales + feathers)
+  const rawW = Math.min(360, vw);
+  const maskW = Math.max(2, Math.floor(rawW / 2) * 2);
+  const maskH = Math.max(2, Math.floor(((maskW / vw) * vh) / 2) * 2);
+
+  // Target ~10fps matte capped at 160 frames so even 60s clips finish cleanly
+  const targetFps = Math.max(4, Math.min(12, Math.floor(160 / duration)));
+  const maskFps = duration <= 16 ? 10 : targetFps;
+  const frameCount = Math.max(2, Math.ceil(duration * maskFps));
+
+  const srcCanvas = document.createElement("canvas");
+  srcCanvas.width = maskW;
+  srcCanvas.height = maskH;
+  const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = maskW;
+  maskCanvas.height = maskH;
+  const maskCtx = maskCanvas.getContext("2d");
+
+  if (!srcCtx || !maskCtx) {
+    throw new Error("Canvas context unavailable for video background removal.");
+  }
+
+  const stream = maskCanvas.captureStream(0);
+  const videoTrack = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
+  if (!videoTrack || typeof videoTrack.requestFrame !== "function") {
+    throw new Error(
+      "Your browser does not support manual canvas frame capture. Use Google Chrome or Chroma Key mode."
+    );
+  }
+
+  const preferredMimeTypes = [
+    "video/webm;codecs=vp9",
+    "video/webm;codecs=vp8",
+    "video/webm",
+  ];
+  const selectedMime =
+    preferredMimeTypes.find((m) =>
+      typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)
+    ) ?? "video/webm";
+
+  const chunks: BlobPart[] = [];
+  const recorder = new MediaRecorder(stream, {
+    mimeType: selectedMime,
+    videoBitsPerSecond: 1_200_000,
+  });
+
+  const stoppedPromise = new Promise<Blob>((resolve, reject) => {
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onerror = () => reject(new Error("Failed to encode segmentation mask video."));
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: "video/webm" });
+      if (blob.size <= 0) {
+        reject(new Error("Generated segmentation mask video was empty."));
+      } else {
+        resolve(blob);
+      }
+    };
+  });
+
+  const maskImage = maskCtx.createImageData(maskW, maskH);
+  const maskPixels = maskImage.data;
+  let totalForegroundRatio = 0;
+
+  recorder.start();
+
+  try {
+    for (let i = 0; i < frameCount; i++) {
+      const t = Math.min(duration - 0.04, i / maskFps);
+      await seekVideo(video, t);
+      srcCtx.drawImage(video, 0, 0, maskW, maskH);
+
+      const seg = segmenter.segment(srcCanvas);
+      let fgCount = 0;
+      const totalPx = maskW * maskH;
+
+      if (mode === "ai-object") {
+        const categoryMask = seg.categoryMask;
+        if (!categoryMask) {
+          throw new Error("DeepLabV3 did not return a category mask.");
+        }
+        const cats = categoryMask.getAsUint8Array();
+        for (let p = 0; p < totalPx; p++) {
+          const isFg = (cats[p] ?? 0) > 0;
+          const v = isFg ? 255 : 0;
+          if (isFg) fgCount += 1;
+          const o = p * 4;
+          maskPixels[o] = v;
+          maskPixels[o + 1] = v;
+          maskPixels[o + 2] = v;
+          maskPixels[o + 3] = 255;
+        }
+        categoryMask.close();
+      } else {
+        const confMask = seg.confidenceMasks?.[0];
+        if (!confMask) {
+          throw new Error("Selfie Segmenter did not return a confidence mask.");
+        }
+        const confs = confMask.getAsFloat32Array();
+        for (let p = 0; p < totalPx; p++) {
+          const c = confs[p] ?? 0;
+          const v =
+            c <= 0.3
+              ? 0
+              : c >= 0.7
+                ? 255
+                : Math.round(((c - 0.3) / 0.4) * 255);
+          if (v > 127) fgCount += 1;
+          const o = p * 4;
+          maskPixels[o] = v;
+          maskPixels[o + 1] = v;
+          maskPixels[o + 2] = v;
+          maskPixels[o + 3] = 255;
+        }
+        confMask.close();
+      }
+
+      totalForegroundRatio += fgCount / Math.max(1, totalPx);
+      maskCtx.putImageData(maskImage, 0, 0);
+      videoTrack.requestFrame();
+      // Give MediaRecorder one micro-tick to capture the frame cleanly
+      await new Promise((r) => setTimeout(r, 4));
+
+      onProgress?.(
+        Math.round(8 + ((i + 1) / frameCount) * 62),
+        `Removing background… frame ${i + 1}/${frameCount}`
+      );
+    }
+  } finally {
+    if (recorder.state !== "inactive") {
+      recorder.stop();
+    }
+    videoTrack.stop();
+  }
+
+  const blob = await stoppedPromise;
+  const avgCoverage = totalForegroundRatio / Math.max(1, frameCount);
+
+  return {
+    blob,
+    mimeType: "video/webm",
+    maskFps,
+    frameCount,
+    foregroundCoverage: Number(avgCoverage.toFixed(3)),
+  };
 }

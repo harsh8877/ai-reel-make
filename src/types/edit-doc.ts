@@ -229,6 +229,32 @@ export interface CoverConfig {
   scrimOpacity: number;
 }
 
+export type BgRemovalMode = "ai-object" | "ai-person" | "chroma-key";
+export type BgReplaceType = "blur" | "solid" | "gradient" | "image" | "transparent";
+
+export interface BgRemovalConfig {
+  enabled: boolean;
+  mode: BgRemovalMode;
+  replaceType: BgReplaceType;
+  solidColor: string;
+  gradientFrom: string;
+  gradientTo: string;
+  blurAmount: number;
+  backgroundAssetId?: string;
+  backgroundImageUrl?: string;
+  feather: number;
+  keyColor: string;
+  similarity: number;
+  smoothness: number;
+  /** R2/Supabase key of cached grayscale alpha mask WebM */
+  maskVideoKey?: string;
+  maskFps?: number;
+  /** R2/Supabase key of FFmpeg-composited H.264 MP4 */
+  compositedVideoKey?: string;
+  /** Freshly signed URL attached by server asset-signer (used by preview & export) */
+  compositedVideoUrl?: string;
+}
+
 /**
  * Canonical JSON edit document persisted in Zustand with frame-based timing (fps: 30).
  */
@@ -242,6 +268,8 @@ export interface EditDoc {
   markers?: MarkerItem[];
   /** Face-tracking keyframes and manual crop override (shared by preview & export). */
   crop?: CropConfig;
+  /** Non-destructive clip video background removal & replacement config. */
+  bgRemoval?: BgRemovalConfig;
   /** Uploaded music & SFX tracks placed on the timeline. */
   audioTracks?: AudioTrackItem[];
   /** Uploaded image overlays placed on the timeline. */

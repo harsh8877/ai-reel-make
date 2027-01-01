@@ -27,6 +27,7 @@ export async function signEditDocMediaUrls(
       ...(editDoc.audioTracks ?? []).map((t) => t.assetId),
       ...(editDoc.imageOverlays ?? []).map((i) => i.assetId),
       ...(editDoc.brandOverlay?.logoAssetId ? [editDoc.brandOverlay.logoAssetId] : []),
+      ...(editDoc.bgRemoval?.backgroundAssetId ? [editDoc.bgRemoval.backgroundAssetId] : []),
     ])
   ).filter(Boolean);
 
@@ -65,11 +66,26 @@ export async function signEditDocMediaUrls(
       }
     : undefined;
 
+  const compositedVideoUrl = editDoc.bgRemoval?.compositedVideoKey
+    ? await createPresignedReadUrl(editDoc.bgRemoval.compositedVideoKey, 3600).catch(() => null)
+    : null;
+
+  const bgRemoval = editDoc.bgRemoval
+    ? {
+        ...editDoc.bgRemoval,
+        compositedVideoUrl: compositedVideoUrl ?? editDoc.bgRemoval.compositedVideoUrl,
+        backgroundImageUrl: editDoc.bgRemoval.backgroundAssetId
+          ? urlMap.get(editDoc.bgRemoval.backgroundAssetId) ?? editDoc.bgRemoval.backgroundImageUrl
+          : editDoc.bgRemoval.backgroundImageUrl,
+      }
+    : undefined;
+
   return {
     ...editDoc,
     effects: signedEffects,
     ...(audioTracks ? { audioTracks } : {}),
     ...(imageOverlays ? { imageOverlays } : {}),
     ...(brandOverlay ? { brandOverlay } : {}),
+    ...(bgRemoval ? { bgRemoval } : {}),
   };
 }

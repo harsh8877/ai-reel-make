@@ -7,7 +7,9 @@ import { AppError, asyncHandler } from "../middleware/error-handler.js";
 import { validate } from "../middleware/validate.js";
 import {
   aiVoiceoverBodySchema,
+  applyBgRemovalBodySchema,
   autoBrollBodySchema,
+  bgMaskUploadBodySchema,
   clipIdParamsSchema,
   detectCutsBodySchema,
   editDocSchema,
@@ -19,6 +21,7 @@ import {
   transliterateBodySchema,
   updateClipBodySchema,
   type AiVoiceoverBody,
+  type ApplyBgRemovalBody,
   type AutoBrollBody,
   type DetectCutsBody,
   type GenerateMetadataBody,
@@ -47,12 +50,19 @@ import { generateAiVoiceoverTrack } from "../services/ai-voiceover.js";
 import { signEditDocMediaUrls } from "../services/asset-signer.js";
 import { consumeCredits, getCreditCosts, refundCredits, syncUserPlanAndCycle } from "../services/plans.js";
 import type { EditDoc } from "../types/edit-doc.js";
-import { extractFilmstripThumbnails, cutVerticalCenterCrop, extractThumbnailJpg } from "../worker/ffmpeg.js";
+import {
+  compositeBackgroundRemoval,
+  extractFilmstripThumbnails,
+  cutVerticalCenterCrop,
+  extractThumbnailJpg,
+} from "../worker/ffmpeg.js";
+import { Asset } from "../models/Asset.js";
 import { Clip } from "../models/Clip.js";
 import { Job } from "../models/Job.js";
 import { Project } from "../models/Project.js";
 import {
   createPresignedReadUrl,
+  createPresignedUploadUrl,
   deleteR2Object,
   downloadR2ObjectToFile,
   uploadFileToR2,
@@ -965,5 +975,218 @@ clipRouter.post(
       await refundCredits(authUser.userId, cost);
       throw err;
     }
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/bg-mask-upload
+ * Returns a presigned R2/Supabase PUT URL for uploading a browser-generated
+ * grayscale segmentation mask video (`video/webm` or `video/mp4`).
+ */
+clipRouter.post(
+  "/:clipId/bg-mask-upload",
+  validate({ params: clipIdParamsSchema, body: bgMaskUploadBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as z.infer<typeof bgMaskUploadBodySchema>;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    }).lean();
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    const ext = body.contentType === "video/mp4" ? "mp4" : "webm";
+    const key = `clips/${authUser.userId.toString()}/${clip.projectId.toString()}/${clip._id.toString()}/bg-mask-${Date.now()}.${ext}`;
+    const { uploadUrl, expiresInSec } = await createPresignedUploadUrl({
+      key,
+      contentType: body.contentType,
+      contentLength: body.fileSizeBytes,
+    });
+
+    res.status(201).json({
+      key,
+      uploadUrl,
+      expiresInSec,
+      contentType: body.contentType,
+    });
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/remove-background
+ * Non-destructively removes/replaces the clip video background using FFmpeg:
+ * - AI modes (`ai-object` / `ai-person`) composite using the uploaded grayscale mask WebM.
+ * - `chroma-key` mode keys out a solid/green screen color directly in FFmpeg.
+ * Original `clip.videoKey` and `project.r2Key` are never modified.
+ */
+clipRouter.post(
+  "/:clipId/remove-background",
+  validate({ params: clipIdParamsSchema, body: applyBgRemovalBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as ApplyBgRemovalBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+    if (!clip.videoKey) {
+      throw new AppError(400, "NO_VIDEO_ASSET", "Clip has no source video file.");
+    }
+
+    const userPrefix = `clips/${authUser.userId.toString()}/${clip.projectId.toString()}/${clip._id.toString()}/`;
+    const activeMaskKey = body.maskVideoKey ?? clip.editDoc.bgRemoval?.maskVideoKey;
+
+    if (body.mode !== "chroma-key") {
+      if (!activeMaskKey || !activeMaskKey.startsWith(userPrefix)) {
+        throw new AppError(
+          400,
+          "MASK_REQUIRED",
+          "A valid segmentation mask video must be uploaded for AI background removal."
+        );
+      }
+    }
+
+    let bgAssetR2Key: string | undefined;
+    if (body.replaceType === "image") {
+      if (!body.backgroundAssetId) {
+        throw new AppError(400, "BG_IMAGE_REQUIRED", "Select a background image from Media Library.");
+      }
+      const asset = await Asset.findOne({
+        _id: body.backgroundAssetId,
+        userId: authUser.userId,
+        kind: "image",
+        uploaded: true,
+      }).lean();
+      if (!asset) {
+        throw new AppError(404, "ASSET_NOT_FOUND", "Selected background image was not found.");
+      }
+      bgAssetR2Key = asset.r2Key;
+    }
+
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `rc-bg-${clip._id.toString()}-`));
+    const srcVideoPath = path.join(tempDir, "source.mp4");
+    const maskExt = activeMaskKey?.endsWith(".mp4") ? "mp4" : "webm";
+    const maskVideoPath = path.join(tempDir, `mask.${maskExt}`);
+    const bgImagePath = path.join(tempDir, "bg-image");
+    const outVideoPath = path.join(tempDir, "composited.mp4");
+
+    const previousCompositedKey = clip.editDoc.bgRemoval?.compositedVideoKey;
+    const previousMaskKey = clip.editDoc.bgRemoval?.maskVideoKey;
+    const newCompositedKey = `${userPrefix}bg-composited-${Date.now()}.mp4`;
+
+    try {
+      const downloads: Array<Promise<void>> = [
+        downloadR2ObjectToFile(clip.videoKey, srcVideoPath),
+      ];
+      if (body.mode !== "chroma-key" && activeMaskKey) {
+        downloads.push(downloadR2ObjectToFile(activeMaskKey, maskVideoPath));
+      }
+      if (bgAssetR2Key) {
+        downloads.push(downloadR2ObjectToFile(bgAssetR2Key, bgImagePath));
+      }
+      await Promise.all(downloads);
+
+      await compositeBackgroundRemoval({
+        inputVideoPath: srcVideoPath,
+        outputVideoPath: outVideoPath,
+        mode: body.mode,
+        replaceType: body.replaceType,
+        solidColor: body.solidColor,
+        gradientFrom: body.gradientFrom,
+        gradientTo: body.gradientTo,
+        blurAmount: body.blurAmount,
+        feather: body.feather,
+        keyColor: body.keyColor,
+        similarity: body.similarity,
+        smoothness: body.smoothness,
+        maskVideoPath: body.mode !== "chroma-key" ? maskVideoPath : undefined,
+        maskFps: body.maskFps,
+        backgroundImagePath: bgAssetR2Key ? bgImagePath : undefined,
+      });
+
+      await uploadFileToR2(outVideoPath, newCompositedKey, "video/mp4");
+
+      const nextMaskKey = body.mode !== "chroma-key" ? activeMaskKey : previousMaskKey;
+      const nextMaskKeys = new Set(clip.maskKeys ?? []);
+      nextMaskKeys.add(newCompositedKey);
+      if (nextMaskKey) nextMaskKeys.add(nextMaskKey);
+      if (previousCompositedKey && previousCompositedKey !== newCompositedKey) {
+        nextMaskKeys.delete(previousCompositedKey);
+      }
+
+      clip.maskKeys = Array.from(nextMaskKeys);
+      clip.editDoc = {
+        ...clip.editDoc,
+        bgRemoval: {
+          enabled: true,
+          mode: body.mode,
+          replaceType: body.replaceType,
+          solidColor: body.solidColor,
+          gradientFrom: body.gradientFrom,
+          gradientTo: body.gradientTo,
+          blurAmount: body.blurAmount,
+          backgroundAssetId: body.replaceType === "image" ? body.backgroundAssetId : undefined,
+          feather: body.feather,
+          keyColor: body.keyColor,
+          similarity: body.similarity,
+          smoothness: body.smoothness,
+          maskVideoKey: nextMaskKey,
+          maskFps: body.mode !== "chroma-key" ? body.maskFps : clip.editDoc.bgRemoval?.maskFps,
+          compositedVideoKey: newCompositedKey,
+        },
+      };
+      clip.markModified("editDoc");
+      await clip.save();
+
+      if (previousCompositedKey && previousCompositedKey !== newCompositedKey) {
+        await deleteR2Object(previousCompositedKey).catch(() => undefined);
+      }
+
+      const signedClip = await attachSignedClipUrls(clip.toObject());
+      res.json({ clip: signedClip });
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  })
+);
+
+/**
+ * DELETE /api/clips/:clipId/remove-background
+ * Non-destructively disables background removal and restores the original clip video.
+ */
+clipRouter.delete(
+  "/:clipId/remove-background",
+  validate({ params: clipIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+
+    if (clip.editDoc.bgRemoval) {
+      clip.editDoc = {
+        ...clip.editDoc,
+        bgRemoval: {
+          ...clip.editDoc.bgRemoval,
+          enabled: false,
+        },
+      };
+      clip.markModified("editDoc");
+      await clip.save();
+    }
+
+    const signedClip = await attachSignedClipUrls(clip.toObject());
+    res.json({ clip: signedClip });
   })
 );

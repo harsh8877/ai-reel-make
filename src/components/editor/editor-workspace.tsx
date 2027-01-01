@@ -12,6 +12,7 @@ import {
   Columns2,
   Copy,
   Download,
+  Eraser,
   Flame,
   Image as ImageIcon,
   Loader2,
@@ -34,6 +35,7 @@ import { Button, Card, Modal, ProgressBar, Tabs, Tooltip, toast } from "@/compon
 import { ReelComposition } from "./remotion/reel-composition";
 import { SubtitlesPanel } from "./panels/subtitles-panel";
 import { EffectsPanel } from "./panels/effects-panel";
+import { BgRemovalPanel } from "./panels/bg-removal-panel";
 import { ColourPanel } from "./panels/colour-panel";
 import { CleanupPanel } from "./panels/cleanup-panel";
 import { MediaPanel } from "./panels/media-panel";
@@ -72,7 +74,7 @@ import { useFavouritesStore } from "@/stores/favourites-store";
 import type { ApiClip, ApiProject } from "@/types/reel";
 import { cn } from "@/lib/cn";
 
-type LeftTabId = "skills" | "subtitles" | "effects" | "colour" | "cleanup" | "media" | "hook" | "notes" | "post";
+type LeftTabId = "skills" | "subtitles" | "bg" | "effects" | "colour" | "cleanup" | "media" | "hook" | "notes" | "post";
 type MobileSheetId = LeftTabId | "chat" | null;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -553,6 +555,19 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
   const renderLeftPanelContent = (tab: LeftTabId) => {
     if (tab === "skills") return <SkillsPanel thumbnailUrl={clip?.thumbnailUrl ?? filmstripUrls[0]} />;
     if (tab === "subtitles") return <SubtitlesPanel />;
+    if (tab === "bg") {
+      return (
+        <BgRemovalPanel
+          videoUrl={clip?.videoUrl}
+          onClipUpdated={(updated) => {
+            setClip(updated);
+            if (updated.editDoc) {
+              lastSavedJsonRef.current = JSON.stringify(updated.editDoc);
+            }
+          }}
+        />
+      );
+    }
     if (tab === "effects") {
       return (
         <EffectsPanel
@@ -598,6 +613,8 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       ? "Skills"
       : mobileSheet === "subtitles"
         ? "Subtitles"
+      : mobileSheet === "bg"
+        ? "Remove Background"
       : mobileSheet === "effects"
         ? "Effects"
         : mobileSheet === "colour"
@@ -744,6 +761,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
               items={[
                 { id: "skills", label: "Skills", icon: <Wand2 className="h-3.5 w-3.5" /> },
                 { id: "subtitles", label: "Subs", icon: <Captions className="h-3.5 w-3.5" /> },
+                { id: "bg", label: "BG", icon: <Eraser className="h-3.5 w-3.5" /> },
                 { id: "media", label: "Media", icon: <Music className="h-3.5 w-3.5" /> },
                 { id: "cleanup", label: "Cut", icon: <Scissors className="h-3.5 w-3.5" /> },
                 { id: "effects", label: "FX", icon: <Sparkles className="h-3.5 w-3.5" /> },
@@ -896,6 +914,7 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
           [
             { id: "skills", label: "Skills", icon: Wand2 },
             { id: "subtitles", label: "Subs", icon: Captions },
+            { id: "bg", label: "BG", icon: Eraser },
             { id: "media", label: "Media", icon: Music },
             { id: "cleanup", label: "Cut", icon: Scissors },
             { id: "effects", label: "FX", icon: Sparkles },
@@ -936,6 +955,17 @@ function EditorWorkspaceInner({ clipId }: { clipId: string }) {
       >
         {mobileSheet === "skills" && <SkillsPanel thumbnailUrl={clip?.thumbnailUrl ?? filmstripUrls[0]} />}
         {mobileSheet === "subtitles" && <SubtitlesPanel />}
+        {mobileSheet === "bg" && (
+          <BgRemovalPanel
+            videoUrl={clip?.videoUrl}
+            onClipUpdated={(updated) => {
+              setClip(updated);
+              if (updated.editDoc) {
+                lastSavedJsonRef.current = JSON.stringify(updated.editDoc);
+              }
+            }}
+          />
+        )}
         {mobileSheet === "media" && <MediaPanel />}
         {mobileSheet === "cleanup" && <CleanupPanel />}
         {mobileSheet === "effects" && (

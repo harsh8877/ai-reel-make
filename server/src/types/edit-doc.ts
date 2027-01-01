@@ -212,6 +212,29 @@ export interface CoverConfig {
   scrimOpacity: number;
 }
 
+export type BgRemovalMode = "ai-object" | "ai-person" | "chroma-key";
+export type BgReplaceType = "blur" | "solid" | "gradient" | "image" | "transparent";
+
+export interface BgRemovalConfig {
+  enabled: boolean;
+  mode: BgRemovalMode;
+  replaceType: BgReplaceType;
+  solidColor: string;
+  gradientFrom: string;
+  gradientTo: string;
+  blurAmount: number;
+  backgroundAssetId?: string;
+  backgroundImageUrl?: string;
+  feather: number;
+  keyColor: string;
+  similarity: number;
+  smoothness: number;
+  maskVideoKey?: string;
+  maskFps?: number;
+  compositedVideoKey?: string;
+  compositedVideoUrl?: string;
+}
+
 export interface EditDoc {
   clipId: string;
   fps: 30;
@@ -219,6 +242,7 @@ export interface EditDoc {
   segments?: SegmentItem[];
   markers?: MarkerItem[];
   crop?: CropConfig;
+  bgRemoval?: BgRemovalConfig;
   audioTracks?: AudioTrackItem[];
   imageOverlays?: ImageOverlayItem[];
   audioMix?: AudioMixConfig;

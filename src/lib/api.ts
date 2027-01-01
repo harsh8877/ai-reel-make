@@ -1782,3 +1782,82 @@ export async function applyReferralCode(
     body: JSON.stringify({ code }),
   });
 }
+
+/* -------------------------------------------------------------------------- */
+/* Video Background Removal (AI Object / AI Person / Chroma Key)              */
+/* -------------------------------------------------------------------------- */
+
+export async function getBgMaskUploadUrl(
+  clipId: string,
+  payload: { contentType: "video/webm" | "video/mp4"; fileSizeBytes: number }
+): Promise<{ key: string; uploadUrl: string; expiresInSec: number; contentType: string }> {
+  return apiFetch(`/api/clips/${encodeURIComponent(clipId)}/bg-mask-upload`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function uploadBlobToPresignedUrl(params: {
+  url: string;
+  blob: Blob;
+  contentType: string;
+  onProgress?: (pct: number) => void;
+}): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", params.url, true);
+    xhr.setRequestHeader("Content-Type", params.contentType);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        params.onProgress?.(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(new ApiError("MASK_UPLOAD_FAILED", `Mask upload failed (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => {
+      reject(new ApiError("MASK_UPLOAD_ERROR", "Network error uploading segmentation mask."));
+    };
+    xhr.send(params.blob);
+  });
+}
+
+export async function applyClipBackgroundRemoval(
+  clipId: string,
+  payload: {
+    mode: "ai-object" | "ai-person" | "chroma-key";
+    replaceType: "blur" | "solid" | "gradient" | "image" | "transparent";
+    solidColor: string;
+    gradientFrom: string;
+    gradientTo: string;
+    blurAmount: number;
+    backgroundAssetId?: string;
+    feather: number;
+    keyColor: string;
+    similarity: number;
+    smoothness: number;
+    maskVideoKey?: string;
+    maskFps?: number;
+  }
+): Promise<ApiClip> {
+  const data = await apiFetch<{ clip: ApiClip }>(
+    `/api/clips/${encodeURIComponent(clipId)}/remove-background`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.clip;
+}
+
+export async function disableClipBackgroundRemoval(clipId: string): Promise<ApiClip> {
+  const data = await apiFetch<{ clip: ApiClip }>(
+    `/api/clips/${encodeURIComponent(clipId)}/remove-background`,
+    { method: "DELETE" }
+  );
+  return data.clip;
+}

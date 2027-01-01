@@ -236,6 +236,26 @@ const brandOverlaySchema = z.object({
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 });
 
+const bgRemovalSchema = z.object({
+  enabled: z.boolean(),
+  mode: z.enum(["ai-object", "ai-person", "chroma-key"]),
+  replaceType: z.enum(["blur", "solid", "gradient", "image", "transparent"]),
+  solidColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  gradientFrom: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  gradientTo: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  blurAmount: z.number().min(2).max(60),
+  backgroundAssetId: z.string().trim().max(120).optional(),
+  backgroundImageUrl: z.string().optional(),
+  feather: z.number().min(0).max(1),
+  keyColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  similarity: z.number().min(0.01).max(1),
+  smoothness: z.number().min(0).max(1),
+  maskVideoKey: z.string().trim().max(300).optional(),
+  maskFps: z.number().min(1).max(60).optional(),
+  compositedVideoKey: z.string().trim().max(300).optional(),
+  compositedVideoUrl: z.string().optional(),
+});
+
 export const editDocSchema = z.object({
   clipId: z.string().trim().min(1),
   fps: z.literal(30),
@@ -243,6 +263,7 @@ export const editDocSchema = z.object({
   segments: z.array(segmentItemSchema).max(200).optional(),
   markers: z.array(markerItemSchema).max(200).optional(),
   crop: cropConfigSchema.optional(),
+  bgRemoval: bgRemovalSchema.optional(),
   audioTracks: z.array(audioTrackItemSchema).max(40).optional(),
   imageOverlays: z.array(imageOverlayItemSchema).max(40).optional(),
   audioMix: audioMixSchema.optional(),
@@ -347,3 +368,26 @@ export const aiVoiceoverBodySchema = z.object({
 });
 
 export type AiVoiceoverBody = z.infer<typeof aiVoiceoverBodySchema>;
+
+export const bgMaskUploadBodySchema = z.object({
+  contentType: z.enum(["video/webm", "video/mp4"]).default("video/webm"),
+  fileSizeBytes: z.number().int().positive().max(100 * 1024 * 1024),
+});
+
+export const applyBgRemovalBodySchema = z.object({
+  mode: z.enum(["ai-object", "ai-person", "chroma-key"]),
+  replaceType: z.enum(["blur", "solid", "gradient", "image", "transparent"]),
+  solidColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#FFFFFF"),
+  gradientFrom: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#1E1B4B"),
+  gradientTo: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#FF3D77"),
+  blurAmount: z.number().min(2).max(60).default(18),
+  backgroundAssetId: z.string().trim().max(120).optional(),
+  feather: z.number().min(0).max(1).default(0.25),
+  keyColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#00FF00"),
+  similarity: z.number().min(0.01).max(1).default(0.32),
+  smoothness: z.number().min(0).max(1).default(0.12),
+  maskVideoKey: z.string().trim().max(300).optional(),
+  maskFps: z.number().min(1).max(60).default(10),
+});
+
+export type ApplyBgRemovalBody = z.infer<typeof applyBgRemovalBodySchema>;
