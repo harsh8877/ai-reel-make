@@ -131,8 +131,29 @@ export async function processReelJob(
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `reelcraft-${projectId}-`));
   const sourceVideoPath = path.join(tempDir, `source-${project.fileName}`);
   const extractedAudioPath = path.join(tempDir, "audio.mp3");
+  const uploadTasks: Array<Promise<{
+    index: number;
+    doc: {
+      _id: mongoose.Types.ObjectId;
+      userId: mongoose.Types.ObjectId;
+      projectId: mongoose.Types.ObjectId;
+      title: string;
+      startSec: number;
+      endSec: number;
+      durationSec: number;
+      whyThisMoment: string;
+      viralScore: number;
+      videoKey: string;
+      thumbnailKey: string | undefined;
+      filmstripKeys: string[];
+      status: "ready";
+      editDoc: EditDoc;
+    };
+  }>> = [];
 
   try {
+    const jobStartMs = Date.now();
+
     // 1. Download source video from R2 & extract audio via FFmpeg
     await reportProgress(
       bullJob,
@@ -141,7 +162,9 @@ export async function processReelJob(
       10,
       "Downloading source video for audio extraction…"
     );
+    const dlStartMs = Date.now();
     await downloadR2ObjectToFile(project.r2Key, sourceVideoPath);
+    console.log(`[worker] project=${projectId} download=${Date.now() - dlStartMs}ms`);
 
     await reportProgress(
       bullJob,
@@ -150,7 +173,9 @@ export async function processReelJob(
       22,
       "Extracting mono 16kHz audio with FFmpeg…"
     );
+    const audioStartMs = Date.now();
     await extractAudioToMp3(sourceVideoPath, extractedAudioPath);
+    console.log(`[worker] project=${projectId} extractAudio=${Date.now() - audioStartMs}ms`);
 
     // 2. Transcribe with word-level timestamps
     await reportProgress(
@@ -160,7 +185,9 @@ export async function processReelJob(
       36,
       `Transcribing with ${providers.transcription.name}…`
     );
+    const whisperStartMs = Date.now();
     const transcript = await providers.transcription.transcribe(extractedAudioPath);
+    console.log(`[worker] project=${projectId} transcribe=${Date.now() - whisperStartMs}ms`);
     const videoDurationSec = project.durationSec ?? transcript.durationSec;
 
     // 3. LLM moment selection (3–5 moments, 30–60s, Zod-validated) + sentence boundary snap
@@ -171,6 +198,7 @@ export async function processReelJob(
       54,
       `Selecting standout 30–60s moments with ${providers.momentSelection.name}…`
     );
+    const llmStartMs = Date.now();
     const rawMoments = await providers.momentSelection.selectMoments(
       transcript,
       videoDurationSec
@@ -180,13 +208,16 @@ export async function processReelJob(
       transcript,
       videoDurationSec
     );
+    console.log(
+      `[worker] project=${projectId} moments=${snappedMoments.length} llm=${Date.now() - llmStartMs}ms`
+    );
 
     if (snappedMoments.length === 0) {
       throw new Error("No valid reel moments remained after sentence boundary snapping");
     }
 
-    // 4 & 5. Cut each moment to 9:16, upload, and save Clip + initial EditDoc JSON
-    const clipDocs = [];
+    // 4 & 5. Cut each moment to 9:16 (one FFmpeg cut at a time for low-RAM safety)
+    // and overlap parallel R2 uploads with the next clip's FFmpeg cut.
     for (let i = 0; i < snappedMoments.length; i++) {
       const moment = snappedMoments[i]!;
       const clipObjectId = new mongoose.Types.ObjectId();
@@ -198,7 +229,7 @@ export async function processReelJob(
       const r2ClipKey = `clips/${userId}/${projectId}/${clipId}.mp4`;
       const r2ThumbKey = `clips/${userId}/${projectId}/${clipId}.jpg`;
 
-      const stageProgress = Math.round(62 + ((i + 0.5) / snappedMoments.length) * 30);
+      const stageProgress = Math.round(62 + ((i + 0.5) / snappedMoments.length) * 28);
       await reportProgress(
         bullJob,
         jobDocId,
@@ -207,31 +238,20 @@ export async function processReelJob(
         `Cutting & framing reel ${i + 1} of ${snappedMoments.length} to 9:16…`
       );
 
+      const cutStartMs = Date.now();
       await cutVerticalCenterCrop(sourceVideoPath, localClipPath, moment.start, moment.end);
-      await extractThumbnailJpg(localClipPath, localThumbPath).catch(() => undefined);
 
-      // Extract real FFmpeg filmstrip frames for timeline preview
+      // Extract thumbnail & filmstrip frames in parallel after the clip is cut
       const clipDurationSec = Math.max(1, moment.end - moment.start);
-      const localStripPaths = await extractFilmstripThumbnails(
-        localClipPath,
-        localStripDir,
-        clipDurationSec,
-        10
-      ).catch(() => [] as string[]);
-
-      await uploadFileToR2(localClipPath, r2ClipKey, "video/mp4");
-      const thumbUploaded = await uploadFileToR2(localThumbPath, r2ThumbKey, "image/jpeg")
-        .then(() => true)
-        .catch(() => false);
-
-      const filmstripKeys: string[] = [];
-      for (let f = 0; f < localStripPaths.length; f++) {
-        const key = `clips/${userId}/${projectId}/${clipId}/strip/frame-${String(f + 1).padStart(2, "0")}.jpg`;
-        const ok = await uploadFileToR2(localStripPaths[f]!, key, "image/jpeg")
-          .then(() => true)
-          .catch(() => false);
-        if (ok) filmstripKeys.push(key);
-      }
+      const [, localStripPaths] = await Promise.all([
+        extractThumbnailJpg(localClipPath, localThumbPath).catch(() => undefined),
+        extractFilmstripThumbnails(localClipPath, localStripDir, clipDurationSec, 10).catch(
+          () => [] as string[]
+        ),
+      ]);
+      console.log(
+        `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} cut+thumbs=${Date.now() - cutStartMs}ms`
+      );
 
       const editDoc = buildInitialEditDoc({
         clipId,
@@ -240,23 +260,72 @@ export async function processReelJob(
         words: transcript.words,
       });
 
-      clipDocs.push({
-        _id: clipObjectId,
-        userId: project.userId,
-        projectId: project._id,
-        title: moment.title,
-        startSec: moment.start,
-        endSec: moment.end,
-        durationSec: Number(clipDurationSec.toFixed(2)),
-        whyThisMoment: moment.reason,
-        viralScore: Math.max(78, 96 - i * 4),
-        videoKey: r2ClipKey,
-        thumbnailKey: thumbUploaded ? r2ThumbKey : undefined,
-        filmstripKeys,
-        status: "ready" as const,
-        editDoc,
-      });
+      // Kick off all R2 uploads for this clip in parallel (overlaps with next clip's cut)
+      const uploadPromise = (async () => {
+        const upStartMs = Date.now();
+        const stripEntries = localStripPaths.map((stripPath, f) => ({
+          stripPath,
+          key: `clips/${userId}/${projectId}/${clipId}/strip/frame-${String(f + 1).padStart(2, "0")}.jpg`,
+        }));
+
+        const [, thumbUploaded, ...stripResults] = await Promise.all([
+          uploadFileToR2(localClipPath, r2ClipKey, "video/mp4"),
+          uploadFileToR2(localThumbPath, r2ThumbKey, "image/jpeg")
+            .then(() => true)
+            .catch(() => false),
+          ...stripEntries.map(({ stripPath, key }) =>
+            uploadFileToR2(stripPath, key, "image/jpeg")
+              .then(() => key)
+              .catch(() => null)
+          ),
+        ]);
+
+        const filmstripKeys = stripResults.filter((k): k is string => k !== null);
+        console.log(
+          `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} upload=${Date.now() - upStartMs}ms (strip=${filmstripKeys.length})`
+        );
+
+        return {
+          index: i,
+          doc: {
+            _id: clipObjectId,
+            userId: project.userId,
+            projectId: project._id,
+            title: moment.title,
+            startSec: moment.start,
+            endSec: moment.end,
+            durationSec: Number(clipDurationSec.toFixed(2)),
+            whyThisMoment: moment.reason,
+            viralScore: Math.max(78, 96 - i * 4),
+            videoKey: r2ClipKey,
+            thumbnailKey: thumbUploaded ? r2ThumbKey : undefined,
+            filmstripKeys,
+            status: "ready" as const,
+            editDoc,
+          },
+        };
+      })();
+
+      // Prevent unhandled rejection while cutting subsequent clips; Promise.all below still awaits & throws it
+      uploadPromise.catch(() => undefined);
+      uploadTasks.push(uploadPromise);
     }
+
+    await reportProgress(
+      bullJob,
+      jobDocId,
+      "creating_reels",
+      94,
+      "Finishing reel uploads…"
+    );
+    const uploadedResults = await Promise.all(uploadTasks);
+    const clipDocs = uploadedResults
+      .sort((a, b) => a.index - b.index)
+      .map((r) => r.doc);
+
+    console.log(
+      `[worker] project=${projectId} total=${Date.now() - jobStartMs}ms clips=${clipDocs.length}`
+    );
 
     // Replace any partial clips on retry so retries remain idempotent
     await Clip.deleteMany({ projectId: project._id, userId: project.userId });
@@ -303,6 +372,8 @@ export async function processReelJob(
 
     throw err;
   } finally {
+    // Wait for any in-flight uploads to settle before removing temp files
+    await Promise.allSettled(uploadTasks);
     // Always remove temp video, audio, clip, and thumbnail files
     await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   }

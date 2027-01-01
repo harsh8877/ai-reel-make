@@ -45,7 +45,7 @@ RUN sed -i 's/\r$//' /app/start-render.sh \
 ENV NODE_ENV=production
 ENV PORT=10000
 ENV REMOTION_ENTRY_PATH=../src/remotion/index.ts
-ENV ENABLE_WORKER_IN_WEB=false
+ENV ENABLE_WORKER_IN_WEB=true
 
 EXPOSE 10000
 

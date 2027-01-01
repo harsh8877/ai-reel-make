@@ -5,7 +5,7 @@ import { env } from "../config/env.js";
 const execFileAsync = promisify(execFile);
 
 /**
- * 1. Extracts mono 16 kHz MP3 audio (compact enough for Whisper upload limits).
+ * 1. Extracts mono 16 kHz 32kbps MP3 audio (fast upload, stays well under Whisper limits).
  */
 export async function extractAudioToMp3(
   inputVideoPath: string,
@@ -15,6 +15,8 @@ export async function extractAudioToMp3(
     env.FFMPEG_PATH,
     [
       "-y",
+      "-threads",
+      "0",
       "-i",
       inputVideoPath,
       "-vn",
@@ -23,7 +25,7 @@ export async function extractAudioToMp3(
       "-ar",
       "16000",
       "-b:a",
-      "64k",
+      "32k",
       outputAudioPath,
     ],
     {
@@ -59,6 +61,8 @@ export async function cutVerticalCenterCrop(
     env.FFMPEG_PATH,
     [
       "-y",
+      "-threads",
+      "0",
       "-ss",
       startSec.toFixed(3),
       "-i",
@@ -70,9 +74,9 @@ export async function cutVerticalCenterCrop(
       "-c:v",
       "libx264",
       "-preset",
-      "veryfast",
+      "ultrafast",
       "-crf",
-      "23",
+      "24",
       "-r",
       "30",
       "-pix_fmt",
@@ -145,12 +149,14 @@ export async function extractFilmstripThumbnails(
     env.FFMPEG_PATH,
     [
       "-y",
+      "-threads",
+      "0",
       "-i",
       inputClipPath,
       "-vf",
       `fps=${fpsFilter},scale=144:-2`,
       "-q:v",
-      "6",
+      "8",
       "-frames:v",
       String(safeCount),
       pattern,
