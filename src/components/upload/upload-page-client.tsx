@@ -173,8 +173,14 @@ function UploadPageInner() {
           if (isTransientError(err) && consecutiveErrors < MAX_TRANSIENT_RETRIES) {
             consecutiveErrors += 1;
             const delayMs = Math.min(10000, 2000 * 2 ** (consecutiveErrors - 1));
+            const reason =
+              err instanceof ApiError && err.status === 429
+                ? "Rate limited (429) — retrying"
+                : err instanceof ApiError && err.status && err.status >= 500
+                  ? `Server busy or restarting (${err.status}) — retrying`
+                  : "Connection interrupted — reconnecting";
             setStatusMessage(
-              `Connection interrupted — reconnecting (${consecutiveErrors}/${MAX_TRANSIENT_RETRIES})…`
+              `${reason} (${consecutiveErrors}/${MAX_TRANSIENT_RETRIES})…`
             );
             pollTimerRef.current = setTimeout(() => void tick(), delayMs);
             return;
@@ -408,7 +414,7 @@ function UploadPageInner() {
               className={cn(
                 "relative overflow-hidden border-2 border-dashed p-8 text-center transition-all duration-200 sm:p-14",
                 isDragging
-                  ? "border-rc-accent-start bg-rc-accent-start/[0.06] shadow-rc-glow"
+                  ? "border-rc-accent-start bg-rc-accent-start/6 shadow-rc-glow"
                   : "border-white/15 bg-rc-surface hover:border-white/25"
               )}
             >
@@ -516,7 +522,7 @@ function UploadPageInner() {
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Ready to upload
                     </span>
-                    <h2 className="break-words font-heading text-xl font-semibold tracking-[-0.02em] text-rc-text sm:text-2xl">
+                    <h2 className="wrap-break-word font-heading text-xl font-semibold tracking-[-0.02em] text-rc-text sm:text-2xl">
                       {selected.file.name}
                     </h2>
                   </div>
@@ -667,8 +673,8 @@ function UploadPageInner() {
                       aria-current={isActive ? "step" : undefined}
                       className={cn(
                         "rounded-[14px] border p-4 transition-all",
-                        isCompleted && "border-rc-success/30 bg-rc-success/[0.06]",
-                        isActive && "border-rc-accent-start/55 bg-rc-accent-start/[0.08] shadow-rc-glow",
+                        isCompleted && "border-rc-success/30 bg-rc-success/6",
+                        isActive && "border-rc-accent-start/55 bg-rc-accent-start/8 shadow-rc-glow",
                         !isCompleted && !isActive && "border-rc-border bg-rc-bg/50 opacity-65"
                       )}
                     >

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { env } from "../config/env.js";
 import { createPresignedReadUrl } from "../config/r2.js";
 import { requireAuth } from "../middleware/auth.js";
+import { jobPollRateLimiter } from "../middleware/rate-limit.js";
 import { AppError, asyncHandler } from "../middleware/error-handler.js";
 import { validate } from "../middleware/validate.js";
 import { jobIdParamsSchema } from "../schemas/clip.schema.js";
@@ -10,6 +11,7 @@ import { getExportQueuePosition } from "../worker/queue.js";
 
 export const jobRouter = Router();
 
+jobRouter.use(jobPollRateLimiter);
 jobRouter.use(requireAuth);
 
 /**

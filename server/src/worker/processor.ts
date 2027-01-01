@@ -11,7 +11,7 @@ import type { EditDoc, WordCue } from "../types/edit-doc.js";
 import { createAIProviders } from "./providers/index.js";
 import { snapMomentsToSentences } from "./snap.js";
 import {
-  cutVerticalCenterCrop,
+  cutFastSegmentCopy,
   extractAudioToMp3,
   extractFilmstripThumbnails,
   extractThumbnailJpg,
@@ -232,14 +232,21 @@ export async function processReelJob(
         jobDocId,
         "creating_reels",
         stageProgress,
-        `Cutting & framing reel ${i + 1} of ${snappedMoments.length} to 9:16…`
+        `Creating reel ${i + 1} of ${snappedMoments.length}…`
       );
 
       const cutStartMs = Date.now();
-      await cutVerticalCenterCrop(sourceVideoPath, localClipPath, moment.start, moment.end);
+      const cutResult = await cutFastSegmentCopy(
+        sourceVideoPath,
+        localClipPath,
+        moment.start,
+        moment.end
+      );
+      const clipStartSec = cutResult.actualStartSec;
+      const clipEndSec = cutResult.actualEndSec;
 
-      // Extract thumbnail and filmstrip sequentially to avoid two concurrent FFmpeg processes
-      const clipDurationSec = Math.max(1, moment.end - moment.start);
+      // Extract thumbnail and filmstrip sequentially to keep RAM safe
+      const clipDurationSec = Math.max(1, clipEndSec - clipStartSec);
       await extractThumbnailJpg(localClipPath, localThumbPath).catch(() => undefined);
       const localStripPaths = await extractFilmstripThumbnails(
         localClipPath,
@@ -248,13 +255,13 @@ export async function processReelJob(
         10
       ).catch(() => [] as string[]);
       console.log(
-        `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} cut+thumbs=${Date.now() - cutStartMs}ms`
+        `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} mode=${cutResult.usedStreamCopy ? "copy" : "encode"} cut+thumbs=${Date.now() - cutStartMs}ms`
       );
 
       const editDoc = buildInitialEditDoc({
         clipId,
-        startSec: moment.start,
-        endSec: moment.end,
+        startSec: clipStartSec,
+        endSec: clipEndSec,
         words: transcript.words,
       });
 
@@ -290,8 +297,8 @@ export async function processReelJob(
         userId: project.userId,
         projectId: project._id,
         title: moment.title,
-        startSec: moment.start,
-        endSec: moment.end,
+        startSec: clipStartSec,
+        endSec: clipEndSec,
         durationSec: Number(clipDurationSec.toFixed(2)),
         whyThisMoment: moment.reason,
         viralScore: Math.max(78, 96 - i * 4),

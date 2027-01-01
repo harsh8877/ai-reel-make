@@ -6,17 +6,40 @@ import { AppError } from "./error-handler.js";
 
 /**
  * Global API rate limiter (protects all endpoints from bursts).
+ * Health checks and authenticated job-status polls use their own handling so
+ * normal progress polling never locks out the user's session with 429s.
  */
 export const globalRateLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
   max: env.RATE_LIMIT_MAX_REQUESTS,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  skip: (req) =>
+    req.path === "/health" ||
+    (req.method === "GET" && req.path.startsWith("/api/jobs/")),
   handler: (_req, res) => {
     res.status(429).json({
       error: {
         code: "RATE_LIMITED",
         message: "Too many requests. Please slow down and try again shortly.",
+      },
+    });
+  },
+});
+
+/**
+ * Dedicated generous rate limiter for GET /api/jobs/:jobId polling.
+ */
+export const jobPollRateLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: Math.max(600, env.RATE_LIMIT_MAX_REQUESTS * 5),
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: {
+        code: "RATE_LIMITED",
+        message: "Too many status checks. Please wait a moment and try again.",
       },
     });
   },

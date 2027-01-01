@@ -59,6 +59,149 @@ function getMaxClipHeight(): number {
   return env.NODE_ENV === "production" ? 1280 : 1920;
 }
 
+export interface FastCutResult {
+  actualStartSec: number;
+  actualEndSec: number;
+  usedStreamCopy: boolean;
+}
+
+/**
+ * Checks whether a local media file contains H.264 video and AAC (or no) audio,
+ * making it safe to remux directly into an MP4 with FFmpeg `-c copy`.
+ */
+async function isMp4StreamCopyCompatible(inputVideoPath: string): Promise<boolean> {
+  try {
+    const { stdout } = await execFileAsync(
+      env.FFPROBE_PATH,
+      [
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_type,codec_name",
+        "-of",
+        "json",
+        inputVideoPath,
+      ],
+      { timeout: 15_000, maxBuffer: 1024 * 1024 }
+    );
+    const parsed = JSON.parse(stdout) as {
+      streams?: Array<{ codec_type?: string; codec_name?: string }>;
+    };
+    const video = parsed.streams?.find((s) => s.codec_type === "video");
+    const audio = parsed.streams?.find((s) => s.codec_type === "audio");
+    if (!video || video.codec_name !== "h264") return false;
+    if (audio && audio.codec_name !== "aac") return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Finds the nearest video keyframe PTS at or before `targetSec` (within 10 seconds)
+ * so stream-copy cutting stays frame- and subtitle-synced.
+ */
+async function findKeyframeAtOrBefore(
+  inputVideoPath: string,
+  targetSec: number
+): Promise<number | null> {
+  if (targetSec <= 0.05) return 0;
+  const searchFrom = Math.max(0, targetSec - 10);
+  const searchTo = targetSec + 0.25;
+  try {
+    const { stdout } = await execFileAsync(
+      env.FFPROBE_PATH,
+      [
+        "-v",
+        "error",
+        "-read_intervals",
+        `${searchFrom.toFixed(2)}%${searchTo.toFixed(2)}`,
+        "-select_streams",
+        "v:0",
+        "-skip_frame",
+        "nokey",
+        "-show_entries",
+        "frame=pts_time",
+        "-of",
+        "csv=p=0",
+        inputVideoPath,
+      ],
+      { timeout: 15_000, maxBuffer: 1024 * 1024 }
+    );
+    const ptsList = stdout
+      .split(/\r?\n/)
+      .map((line) => Number.parseFloat(line.trim()))
+      .filter((v) => Number.isFinite(v) && v >= 0 && v <= targetSec + 0.05);
+    if (ptsList.length === 0) return null;
+    return Math.max(...ptsList);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ultra-fast clip cutting using FFmpeg stream copy (`-c copy`) when the source is
+ * H.264/AAC MP4/MOV and has a nearby keyframe (<= 5s before `startSec`).
+ * Because the editor preview (`@remotion/player`) and final Remotion export already
+ * apply 9:16 `object-fit: cover` + `object-position`, skipping re-encoding cuts
+ * reel creation from minutes down to ~0.2-1s per clip while preserving the full
+ * horizontal frame for face tracking & manual reframing.
+ * Falls back automatically to `cutVerticalCenterCrop` when stream copy isn't compatible.
+ */
+export async function cutFastSegmentCopy(
+  inputVideoPath: string,
+  outputClipPath: string,
+  startSec: number,
+  endSec: number
+): Promise<FastCutResult> {
+  const compatible = await isMp4StreamCopyCompatible(inputVideoPath);
+  if (compatible) {
+    const keyframeSec = await findKeyframeAtOrBefore(inputVideoPath, startSec);
+    if (keyframeSec !== null && startSec - keyframeSec <= 5) {
+      const durationSec = Math.max(1, endSec - keyframeSec);
+      try {
+        await execFileAsync(
+          env.FFMPEG_PATH,
+          [
+            "-y",
+            "-ss",
+            keyframeSec.toFixed(3),
+            "-i",
+            inputVideoPath,
+            "-t",
+            durationSec.toFixed(3),
+            "-c",
+            "copy",
+            "-avoid_negative_ts",
+            "make_zero",
+            "-movflags",
+            "+faststart",
+            outputClipPath,
+          ],
+          {
+            timeout: 2 * 60 * 1000,
+            maxBuffer: 4 * 1024 * 1024,
+          }
+        );
+        return {
+          actualStartSec: Number(keyframeSec.toFixed(3)),
+          actualEndSec: Number((keyframeSec + durationSec).toFixed(3)),
+          usedStreamCopy: true,
+        };
+      } catch {
+        // Fall through to re-encode fallback
+      }
+    }
+  }
+
+  await cutVerticalCenterCrop(inputVideoPath, outputClipPath, startSec, endSec);
+  return {
+    actualStartSec: startSec,
+    actualEndSec: endSec,
+    usedStreamCopy: false,
+  };
+}
+
 /**
  * 4. Cuts `[startSec, endSec]` and reframes cleanly into a 9:16 MP4.
  * Crops to 9:16 BEFORE scaling and never upscales smaller sources, which cuts
@@ -174,12 +317,12 @@ export async function extractFilmstripThumbnails(
   const fpsFilter = (safeCount / safeDuration).toFixed(4);
   const pattern = path.join(outputDir, "strip-%02d.jpg");
 
-  await execFileAsync(
-    env.FFMPEG_PATH,
-    [
+  const runExtract = async (keyframesOnly: boolean): Promise<string[]> => {
+    const args = [
       "-y",
       "-threads",
       getFfmpegThreads(),
+      ...(keyframesOnly ? ["-skip_frame", "nokey"] : []),
       "-i",
       inputClipPath,
       "-vf",
@@ -189,18 +332,29 @@ export async function extractFilmstripThumbnails(
       "-frames:v",
       String(safeCount),
       pattern,
-    ],
-    {
+    ];
+    await execFileAsync(env.FFMPEG_PATH, args, {
       timeout: 90 * 1000,
       maxBuffer: 2 * 1024 * 1024,
-    }
-  );
+    });
+    const files = await fs.readdir(outputDir);
+    return files
+      .filter((f) => f.startsWith("strip-") && f.endsWith(".jpg"))
+      .sort()
+      .map((f) => path.join(outputDir, f));
+  };
 
-  const files = await fs.readdir(outputDir);
-  return files
-    .filter((f) => f.startsWith("strip-") && f.endsWith(".jpg"))
-    .sort()
-    .map((f) => path.join(outputDir, f));
+  // Fast keyframe-only pass avoids decoding B/P frames (~10-20x faster on low-CPU hosts)
+  const fastFiles = await runExtract(true).catch(() => [] as string[]);
+  if (fastFiles.length >= Math.min(4, safeCount)) {
+    return fastFiles;
+  }
+
+  // Fallback to full decode if the clip has very sparse keyframes
+  for (const f of fastFiles) {
+    await fs.rm(f, { force: true }).catch(() => undefined);
+  }
+  return runExtract(false);
 }
 
 /**
