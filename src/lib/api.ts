@@ -90,11 +90,20 @@ async function apiFetch<T>(
     });
   } catch (err) {
     if (err instanceof TypeError) {
-      throw new ApiError(
-        "NETWORK_ERROR",
-        `Cannot reach API server at ${baseUrl}. Start the backend in a separate terminal with: npm.cmd run dev:backend`,
-        { detail: err.message }
-      );
+      let isLocalBackend = false;
+      try {
+        const hostname = new URL(baseUrl).hostname;
+        isLocalBackend =
+          hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+      } catch {
+        isLocalBackend = false;
+      }
+
+      const message = isLocalBackend
+        ? `Cannot reach API server at ${baseUrl}. Start the backend in a separate terminal with: npm.cmd run dev:backend`
+        : `Cannot reach API server at ${baseUrl}. The server may be restarting or temporarily overloaded — please wait a moment and try again.`;
+
+      throw new ApiError("NETWORK_ERROR", message, { detail: err.message });
     }
     throw err;
   }

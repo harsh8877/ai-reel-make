@@ -73,6 +73,7 @@ function UploadPageInner() {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const pollTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopPollRef = React.useRef<(() => void) | null>(null);
 
   const [stage, setStage] = React.useState<UploadStage>("select");
   const [isDragging, setIsDragging] = React.useState(false);
@@ -88,6 +89,8 @@ function UploadPageInner() {
   const [generatedClips, setGeneratedClips] = React.useState<ApiClip[]>([]);
 
   const clearPollTimer = React.useCallback(() => {
+    stopPollRef.current?.();
+    stopPollRef.current = null;
     if (pollTimerRef.current) {
       clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
@@ -122,16 +125,31 @@ function UploadPageInner() {
   const pollJob = React.useCallback(
     (jobId: string, activeProjectId: string) => {
       clearPollTimer();
+      let cancelled = false;
+      let consecutiveErrors = 0;
+      const MAX_TRANSIENT_RETRIES = 8;
+
+      const isTransientError = (err: unknown): boolean => {
+        if (err instanceof ApiError) {
+          if (err.code === "NETWORK_ERROR" || err.code === "RATE_LIMITED") return true;
+          if (err.status && [429, 502, 503, 504].includes(err.status)) return true;
+        }
+        return false;
+      };
 
       const tick = async () => {
+        if (cancelled) return;
         try {
           const { job } = await getJobStatus(jobId);
+          if (cancelled) return;
+          consecutiveErrors = 0;
           setProgress(job.progress);
           setActiveStepIndex(stepToIndex(job.step));
           setStatusMessage(job.message || "Processing video…");
 
           if (job.status === "completed") {
             const clips = await listClips(activeProjectId);
+            if (cancelled) return;
             setGeneratedClips(clips);
             setActiveStepIndex(PROCESSING_STEPS.length);
             setProgress(100);
@@ -149,8 +167,18 @@ function UploadPageInner() {
             return;
           }
 
-          pollTimerRef.current = setTimeout(() => void tick(), 2000);
+          pollTimerRef.current = setTimeout(() => void tick(), 3000);
         } catch (err) {
+          if (cancelled) return;
+          if (isTransientError(err) && consecutiveErrors < MAX_TRANSIENT_RETRIES) {
+            consecutiveErrors += 1;
+            const delayMs = Math.min(10000, 2000 * 2 ** (consecutiveErrors - 1));
+            setStatusMessage(
+              `Connection interrupted — reconnecting (${consecutiveErrors}/${MAX_TRANSIENT_RETRIES})…`
+            );
+            pollTimerRef.current = setTimeout(() => void tick(), delayMs);
+            return;
+          }
           setFailureMessage(
             err instanceof Error ? err.message : "Lost connection while polling job status."
           );
@@ -159,6 +187,11 @@ function UploadPageInner() {
       };
 
       void tick();
+      const stop = () => {
+        cancelled = true;
+      };
+      stopPollRef.current = stop;
+      return stop;
     },
     [clearPollTimer]
   );

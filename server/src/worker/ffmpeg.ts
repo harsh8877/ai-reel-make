@@ -5,6 +5,18 @@ import { env } from "../config/env.js";
 const execFileAsync = promisify(execFile);
 
 /**
+ * Limits FFmpeg thread count in production (e.g. Render 512 MB free tier) to avoid
+ * host-core thread inflation and OOM kills inside small containers.
+ */
+function getFfmpegThreads(): string {
+  const configured = process.env.FFMPEG_THREADS?.trim();
+  if (configured && /^\d+$/.test(configured)) {
+    return configured;
+  }
+  return env.NODE_ENV === "production" ? "1" : "0";
+}
+
+/**
  * 1. Extracts mono 16 kHz 32kbps MP3 audio (fast upload, stays well under Whisper limits).
  */
 export async function extractAudioToMp3(
@@ -16,7 +28,7 @@ export async function extractAudioToMp3(
     [
       "-y",
       "-threads",
-      "0",
+      getFfmpegThreads(),
       "-i",
       inputVideoPath,
       "-vn",
@@ -62,7 +74,7 @@ export async function cutVerticalCenterCrop(
     [
       "-y",
       "-threads",
-      "0",
+      getFfmpegThreads(),
       "-ss",
       startSec.toFixed(3),
       "-i",
@@ -150,7 +162,7 @@ export async function extractFilmstripThumbnails(
     [
       "-y",
       "-threads",
-      "0",
+      getFfmpegThreads(),
       "-i",
       inputClipPath,
       "-vf",
