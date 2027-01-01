@@ -747,6 +747,34 @@ export async function prepareBuiltinMusic(
   return data.track;
 }
 
+export interface ApiBuiltinSfxItem {
+  id: string;
+  assetId: string;
+  name: string;
+  category: string;
+  durationSec: number;
+  description: string;
+  accentColor: string;
+  url: string | null;
+}
+
+export async function listBuiltinSfx(): Promise<ApiBuiltinSfxItem[]> {
+  const data = await apiFetch<{ sfx: ApiBuiltinSfxItem[] }>(
+    "/api/assets/builtin-sfx"
+  );
+  return data.sfx;
+}
+
+export async function prepareBuiltinSfx(
+  sfxId: string
+): Promise<ApiBuiltinSfxItem & { url: string }> {
+  const data = await apiFetch<{ sfx: ApiBuiltinSfxItem & { url: string } }>(
+    `/api/assets/builtin-sfx/${encodeURIComponent(sfxId)}/prepare`,
+    { method: "POST" }
+  );
+  return data.sfx;
+}
+
 /* -------------------------------------------------------------------------- */
 /* User Favourites (Subtitles, Colour Grades, Effects)                        */
 /* -------------------------------------------------------------------------- */

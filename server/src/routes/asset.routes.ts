@@ -19,6 +19,11 @@ import {
   getBuiltinMusicMeta,
   listBuiltinMusicCatalog,
 } from "../services/builtin-music.js";
+import {
+  ensureBuiltinSfxUrl,
+  getBuiltinSfxMeta,
+  listBuiltinSfxCatalog,
+} from "../services/builtin-sfx.js";
 
 export const assetRouter = Router();
 assetRouter.use(requireAuth);
@@ -222,6 +227,39 @@ assetRouter.post(
     }
     const { meta, url } = await ensureBuiltinMusicUrl(trackId);
     res.json({ track: { ...meta, url } });
+  })
+);
+
+/**
+ * GET /api/assets/builtin-sfx
+ * Lists curated royalty-free built-in SFX available without uploading.
+ */
+assetRouter.get(
+  "/builtin-sfx",
+  asyncHandler(async (_req, res) => {
+    const sfx = await listBuiltinSfxCatalog();
+    res.json({ sfx });
+  })
+);
+
+/**
+ * POST /api/assets/builtin-sfx/:sfxId/prepare
+ * Ensures a built-in SFX track is cached in R2 and returns a fresh signed read URL.
+ */
+assetRouter.post(
+  "/builtin-sfx/:sfxId/prepare",
+  validate({
+    params: z.object({
+      sfxId: z.string().trim().min(1).max(64),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { sfxId } = req.params as { sfxId: string };
+    if (!getBuiltinSfxMeta(sfxId)) {
+      throw new AppError(404, "SFX_NOT_FOUND", "Built-in SFX track not found.");
+    }
+    const { meta, url } = await ensureBuiltinSfxUrl(sfxId);
+    res.json({ sfx: { ...meta, url } });
   })
 );
 

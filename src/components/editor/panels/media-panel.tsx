@@ -26,10 +26,13 @@ import {
   generateClipSmartSfx,
   listAssets,
   listBuiltinMusic,
+  listBuiltinSfx,
   prepareBuiltinMusic,
+  prepareBuiltinSfx,
   uploadFileToPresignedUrl,
   type ApiAsset,
   type ApiBuiltinMusicTrack,
+  type ApiBuiltinSfxItem,
 } from "@/lib/api";
 import { detectAudioBeats, generateBpmBeatFrames } from "@/lib/beat-detect";
 import { formatFileSize } from "@/lib/format";
@@ -67,6 +70,11 @@ export function MediaPanel() {
   const [builtinMood, setBuiltinMood] = React.useState<string>("All");
   const [preparingTrackId, setPreparingTrackId] = React.useState<string | null>(null);
   const [playingTrackId, setPlayingTrackId] = React.useState<string | null>(null);
+  const [builtinSfx, setBuiltinSfx] = React.useState<ApiBuiltinSfxItem[]>([]);
+  const [builtinSfxLoading, setBuiltinSfxLoading] = React.useState(true);
+  const [builtinSfxCategory, setBuiltinSfxCategory] = React.useState<string>("All");
+  const [preparingSfxId, setPreparingSfxId] = React.useState<string | null>(null);
+  const [playingSfxId, setPlayingSfxId] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [uploadPct, setUploadPct] = React.useState(0);
   const [brollLoading, setBrollLoading] = React.useState(false);
@@ -90,6 +98,7 @@ export function MediaPanel() {
       previewAudioRef.current = null;
     }
     setPlayingTrackId(null);
+    setPlayingSfxId(null);
   }, []);
 
   const loadAssets = React.useCallback(async () => {
@@ -116,13 +125,26 @@ export function MediaPanel() {
     }
   }, []);
 
+  const loadBuiltinSfx = React.useCallback(async () => {
+    setBuiltinSfxLoading(true);
+    try {
+      const items = await listBuiltinSfx();
+      setBuiltinSfx(items);
+    } catch {
+      // Non-fatal: keep uploaded SFX functional even if catalog fetch fails
+    } finally {
+      setBuiltinSfxLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     void loadAssets();
     void loadBuiltinMusic();
-  }, [loadAssets, loadBuiltinMusic]);
+    void loadBuiltinSfx();
+  }, [loadAssets, loadBuiltinMusic, loadBuiltinSfx]);
 
   React.useEffect(() => {
-    if (kindFilter !== "music") stopPreview();
+    stopPreview();
   }, [kindFilter, stopPreview]);
 
   React.useEffect(() => {
@@ -308,6 +330,82 @@ export function MediaPanel() {
     builtinMood === "All"
       ? builtinTracks
       : builtinTracks.filter((t) => t.mood === builtinMood);
+
+  const resolveBuiltinSfxUrl = async (sfx: ApiBuiltinSfxItem): Promise<string> => {
+    if (sfx.url) return sfx.url;
+    setPreparingSfxId(sfx.id);
+    try {
+      const prepared = await prepareBuiltinSfx(sfx.id);
+      setBuiltinSfx((prev) =>
+        prev.map((s) => (s.id === sfx.id ? { ...s, url: prepared.url } : s))
+      );
+      return prepared.url;
+    } finally {
+      setPreparingSfxId((cur) => (cur === sfx.id ? null : cur));
+    }
+  };
+
+  const handleTogglePreviewBuiltinSfx = async (sfx: ApiBuiltinSfxItem) => {
+    if (playingSfxId === sfx.id) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    try {
+      const url = await resolveBuiltinSfxUrl(sfx);
+      const audio = new Audio(url);
+      audio.volume = 0.75;
+      audio.onended = () => setPlayingSfxId((cur) => (cur === sfx.id ? null : cur));
+      previewAudioRef.current = audio;
+      setPlayingSfxId(sfx.id);
+      await audio.play();
+    } catch (err) {
+      stopPreview();
+      toast.error(
+        "Could not preview SFX",
+        err instanceof Error ? err.message : undefined
+      );
+    }
+  };
+
+  const handleAddBuiltinSfx = async (sfx: ApiBuiltinSfxItem) => {
+    try {
+      const url = await resolveBuiltinSfxUrl(sfx);
+      const durFrames = Math.max(4, Math.round(sfx.durationSec * doc.fps));
+      addAudioTrack({
+        id: `aud-bsfx-${sfx.id}-${Date.now()}`,
+        assetId: sfx.assetId,
+        kind: "sfx",
+        name: sfx.name,
+        url,
+        from: currentFrame,
+        to: Math.min(totalFrames, currentFrame + durFrames),
+        volume: 0.85,
+        fadeInFrames: 1,
+        fadeOutFrames: 2,
+        autoDuck: false,
+        duckLevel: 0.5,
+      });
+      toast({
+        title: "SFX added at playhead",
+        description: `${sfx.name} (${sfx.durationSec}s)`,
+      });
+    } catch (err) {
+      toast.error(
+        "Could not add SFX",
+        err instanceof Error ? err.message : undefined
+      );
+    }
+  };
+
+  const builtinSfxCategories = [
+    "All",
+    ...Array.from(new Set(builtinSfx.map((s) => s.category))),
+  ];
+  const visibleBuiltinSfx =
+    builtinSfxCategory === "All"
+      ? builtinSfx
+      : builtinSfx.filter((s) => s.category === builtinSfxCategory);
 
   const handleAutoBroll = async () => {
     setBrollLoading(true);
@@ -849,6 +947,111 @@ export function MediaPanel() {
                         disabled={isPreparing}
                         aria-label={`Add ${track.name} to timeline`}
                         onClick={() => void handleAddBuiltinMusic(track)}
+                        className="h-7 w-7 shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Built-in Royalty-Free SFX Library (always available without uploading) */}
+        {kindFilter === "sfx" && (
+          <div className="space-y-2.5 border-t border-rc-border/70 pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                <Zap className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+                Built-in SFX
+              </span>
+              <span className="rounded-full bg-rc-success/12 px-2 py-0.5 text-[9.5px] font-medium text-rc-success">
+                Free · No upload
+              </span>
+            </div>
+
+            {builtinSfx.length > 0 && (
+              <div className="flex gap-1 overflow-x-auto pb-1">
+                {builtinSfxCategories.map((cat) => {
+                  const active = builtinSfxCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setBuiltinSfxCategory(cat)}
+                      className={cn(
+                        "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors rc-focus-ring",
+                        active
+                          ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                          : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+                      )}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {builtinSfxLoading ? (
+              <div className="flex items-center justify-center gap-2 py-4 text-xs text-rc-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
+                Loading built-in SFX…
+              </div>
+            ) : visibleBuiltinSfx.length === 0 ? (
+              <div className="rounded-rc-md border border-dashed border-rc-border p-3 text-center text-[11px] text-rc-muted">
+                Built-in SFX are currently unavailable.
+              </div>
+            ) : (
+              <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+                {visibleBuiltinSfx.map((sfx) => {
+                  const isPlaying = playingSfxId === sfx.id;
+                  const isPreparing = preparingSfxId === sfx.id;
+                  return (
+                    <div
+                      key={sfx.id}
+                      className={cn(
+                        "flex items-center gap-2 rounded-[10px] border p-2 transition-colors",
+                        isPlaying
+                          ? "border-rc-accent-start/60 bg-rc-accent-start/10"
+                          : "border-rc-border bg-rc-bg/70 hover:border-white/15"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        disabled={isPreparing}
+                        aria-label={isPlaying ? `Stop ${sfx.name}` : `Preview ${sfx.name}`}
+                        onClick={() => void handleTogglePreviewBuiltinSfx(sfx)}
+                        style={{
+                          borderColor: `${sfx.accentColor}55`,
+                          backgroundColor: `${sfx.accentColor}1A`,
+                        }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border text-white transition-transform hover:scale-105 disabled:opacity-60 rc-focus-ring"
+                      >
+                        {isPreparing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : isPlaying ? (
+                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 translate-x-[1px]" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-rc-text">{sfx.name}</p>
+                        <p className="truncate font-mono text-[10px] text-rc-muted">
+                          {sfx.category} · {sfx.durationSec.toFixed(2)}s
+                        </p>
+                      </div>
+
+                      <Button
+                        size="icon"
+                        variant="primary"
+                        disabled={isPreparing}
+                        aria-label={`Add ${sfx.name} at playhead`}
+                        onClick={() => void handleAddBuiltinSfx(sfx)}
                         className="h-7 w-7 shrink-0"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />

@@ -6,6 +6,11 @@ import {
   extractBuiltinTrackId,
   isBuiltinMusicAssetId,
 } from "./builtin-music.js";
+import {
+  ensureBuiltinSfxUrl,
+  extractBuiltinSfxId,
+  isBuiltinSfxAssetId,
+} from "./builtin-sfx.js";
 import type { EditDoc } from "../types/edit-doc.js";
 
 /**
@@ -38,8 +43,12 @@ export async function signEditDocMediaUrls(
   ).filter(Boolean);
 
   const builtinMusicIds = allIds.filter((id) => isBuiltinMusicAssetId(id));
+  const builtinSfxIds = allIds.filter((id) => isBuiltinSfxAssetId(id));
   const assetIds = allIds.filter(
-    (id) => !isBuiltinMusicAssetId(id) && mongoose.Types.ObjectId.isValid(id)
+    (id) =>
+      !isBuiltinMusicAssetId(id) &&
+      !isBuiltinSfxAssetId(id) &&
+      mongoose.Types.ObjectId.isValid(id)
   );
 
   const urlMap = new Map<string, string>();
@@ -48,6 +57,16 @@ export async function signEditDocMediaUrls(
       builtinMusicIds.map(async (assetId) => {
         const trackId = extractBuiltinTrackId(assetId);
         const prepared = await ensureBuiltinMusicUrl(trackId).catch(() => null);
+        if (prepared?.url) urlMap.set(assetId, prepared.url);
+      })
+    );
+  }
+
+  if (builtinSfxIds.length > 0) {
+    await Promise.all(
+      builtinSfxIds.map(async (assetId) => {
+        const sfxId = extractBuiltinSfxId(assetId);
+        const prepared = await ensureBuiltinSfxUrl(sfxId).catch(() => null);
         if (prepared?.url) urlMap.set(assetId, prepared.url);
       })
     );
