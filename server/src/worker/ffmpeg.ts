@@ -48,7 +48,21 @@ export async function extractAudioToMp3(
 }
 
 /**
- * 4. Cuts `[startSec, endSec]` and reframes cleanly into a 1080×1920 9:16 MP4.
+ * Optional cap on cropped clip height (default 1280 in production to keep
+ * Render low-CPU/512MB encoding fast, 1920 locally). Never upscales smaller inputs.
+ */
+function getMaxClipHeight(): number {
+  const configured = Number(process.env.FFMPEG_CLIP_MAX_HEIGHT?.trim());
+  if (Number.isFinite(configured) && configured >= 360 && configured <= 2160) {
+    return Math.floor(configured / 2) * 2;
+  }
+  return env.NODE_ENV === "production" ? 1280 : 1920;
+}
+
+/**
+ * 4. Cuts `[startSec, endSec]` and reframes cleanly into a 9:16 MP4.
+ * Crops to 9:16 BEFORE scaling and never upscales smaller sources, which cuts
+ * pixel work by ~7-20x on 720p/1080p 16:9 videos compared to scaling first.
  * Supports normalized `cropCenterX` / `cropCenterY` in [0..1] (0.5 = center).
  */
 export async function cutVerticalCenterCrop(
@@ -62,11 +76,14 @@ export async function cutVerticalCenterCrop(
   const durationSec = Math.max(1, endSec - startSec);
   const cx = Math.min(1, Math.max(0, cropCenterX));
   const cy = Math.min(1, Math.max(0, cropCenterY));
+  const maxHeight = getMaxClipHeight();
 
-  // Weighted crop offset safely clamped within [0, in_w - 1080] / [0, in_h - 1920]
+  // Crop exact 9:16 region first (even dimensions for yuv420p), then downscale ONLY if taller than maxHeight
+  const cropW = `trunc(min(iw\\,ih*9/16)/2)*2`;
+  const cropH = `trunc(min(ih\\,iw*16/9)/2)*2`;
   const vfFilter =
-    `scale=1080:1920:force_original_aspect_ratio=increase,` +
-    `crop=1080:1920:max(0\\,min(in_w-1080\\,(in_w-1080)*${cx.toFixed(4)})):max(0\\,min(in_h-1920\\,(in_h-1920)*${cy.toFixed(4)})),` +
+    `crop=${cropW}:${cropH}:max(0\\,min(iw-ow\\,(iw-ow)*${cx.toFixed(4)})):max(0\\,min(ih-oh\\,(ih-oh)*${cy.toFixed(4)})),` +
+    `scale=-2:min(ih\\,${maxHeight}),` +
     `setsar=1`;
 
   await execFileAsync(
@@ -96,7 +113,7 @@ export async function cutVerticalCenterCrop(
       "-c:a",
       "aac",
       "-b:a",
-      "128k",
+      "96k",
       "-movflags",
       "+faststart",
       outputClipPath,

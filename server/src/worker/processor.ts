@@ -265,12 +265,21 @@ export async function processReelJob(
         .catch(() => false);
 
       const filmstripKeys: string[] = [];
-      for (let f = 0; f < localStripPaths.length; f++) {
-        const key = `clips/${userId}/${projectId}/${clipId}/strip/frame-${String(f + 1).padStart(2, "0")}.jpg`;
-        const ok = await uploadFileToR2(localStripPaths[f]!, key, "image/jpeg")
-          .then(() => true)
-          .catch(() => false);
-        if (ok) filmstripKeys.push(key);
+      const STRIP_UPLOAD_CONCURRENCY = 3;
+      for (let f = 0; f < localStripPaths.length; f += STRIP_UPLOAD_CONCURRENCY) {
+        const batch = localStripPaths.slice(f, f + STRIP_UPLOAD_CONCURRENCY);
+        const results = await Promise.all(
+          batch.map((stripPath, idx) => {
+            const frameNum = f + idx + 1;
+            const key = `clips/${userId}/${projectId}/${clipId}/strip/frame-${String(frameNum).padStart(2, "0")}.jpg`;
+            return uploadFileToR2(stripPath, key, "image/jpeg")
+              .then(() => key)
+              .catch(() => null);
+          })
+        );
+        for (const key of results) {
+          if (key) filmstripKeys.push(key);
+        }
       }
       console.log(
         `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} upload=${Date.now() - upStartMs}ms (strip=${filmstripKeys.length})`
