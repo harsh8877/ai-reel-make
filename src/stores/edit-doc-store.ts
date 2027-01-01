@@ -28,6 +28,7 @@ export const DEFAULT_COVER_CONFIG: CoverConfig = {
   scrimOpacity: 0.45,
 };
 import { DEFAULT_CROP_CONFIG } from "@/lib/crop-math";
+import { getOrderedLayers } from "@/lib/layer-order";
 import { clamp } from "@/lib/format";
 
 /**
@@ -196,6 +197,7 @@ interface EditDocStoreState {
   updateElement: (id: string, patch: Partial<ElementOverlayItem>) => void;
   removeElement: (id: string) => void;
   moveElementLayer: (id: string, direction: "up" | "down") => void;
+  moveCanvasLayer: (layerKey: string, direction: "up" | "down") => void;
   updateAudioMix: (patch: Partial<AudioMixConfig>) => void;
   updateCover: (patch: Partial<CoverConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
@@ -493,16 +495,20 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
   },
 
   moveElementLayer: (id, direction) => {
+    get().moveCanvasLayer(`el:${id}`, direction);
+  },
+
+  moveCanvasLayer: (layerKey, direction) => {
     get().mutateDoc((draft) => {
-      const list = [...(draft.elements ?? [])];
-      const idx = list.findIndex((el) => el.id === id);
+      const ordered = getOrderedLayers(draft).map((item) => item.key);
+      const idx = ordered.indexOf(layerKey);
       if (idx === -1) return draft;
       const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= list.length) return draft;
-      const [moved] = list.splice(idx, 1);
+      if (targetIdx < 0 || targetIdx >= ordered.length) return draft;
+      const [moved] = ordered.splice(idx, 1);
       if (!moved) return draft;
-      list.splice(targetIdx, 0, moved);
-      return { ...draft, elements: list };
+      ordered.splice(targetIdx, 0, moved);
+      return { ...draft, layerOrder: ordered };
     });
   },
 

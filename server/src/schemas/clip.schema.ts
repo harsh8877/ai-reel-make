@@ -297,6 +297,7 @@ export const editDocSchema = z.object({
   audioTracks: z.array(audioTrackItemSchema).max(40).optional(),
   imageOverlays: z.array(imageOverlayItemSchema).max(40).optional(),
   elements: z.array(elementOverlayItemSchema).max(60).optional(),
+  layerOrder: z.array(z.string().trim().min(1).max(160)).max(250).optional(),
   audioMix: audioMixSchema.optional(),
   cover: coverConfigSchema.optional(),
   skillOverlay: z.string().trim().max(80).nullable().optional(),

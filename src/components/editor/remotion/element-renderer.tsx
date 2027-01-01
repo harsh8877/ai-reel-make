@@ -741,35 +741,70 @@ export function ElementCanvasLayer({
   elements,
   frame,
   fps,
+  zIndexMap,
 }: {
   elements: ElementOverlayItem[];
   frame: number;
   fps: number;
+  zIndexMap?: Map<string, number>;
 }) {
-  // Ordered layer stack: index 0 (Layer 1) renders on top, index 1 behind it, index 2 behind index 1, etc.
-  const renderItems = (
-    items: Array<{ el: ElementOverlayItem; index: number }>,
-    isVideo: boolean
-  ) =>
-    items.map(({ el, index }) => {
-      if (frame < el.from || frame > el.to) return null;
-      const local = frame - el.from;
-      const dur = Math.max(1, el.to - el.from);
-      const fadeIn = el.fadeInFrames > 0 ? Math.min(1, local / el.fadeInFrames) : 1;
-      const fadeOut = el.fadeOutFrames > 0 ? Math.min(1, (dur - local) / el.fadeOutFrames) : 1;
-      const opacity = Math.max(0, Math.min(1, el.opacity * fadeIn * fadeOut));
-      const stackZ = Math.max(1, 1000 - index);
+  // Unified global layer stack WITHOUT isolated wrapper divs so mix-blend-mode works
+  // directly against the main video AND #1 > #2 > #3 > #4 holds across ALL overlays
+  // (Subtitles, Brand Logo, Effects, Shapes, Graphics, Photos, Videos, Images, B-Roll, HUD, Skill).
+  return (
+    <>
+      {elements.map((el, index) => {
+        if (frame < el.from || frame > el.to) return null;
+        const local = frame - el.from;
+        const dur = Math.max(1, el.to - el.from);
+        const fadeIn = el.fadeInFrames > 0 ? Math.min(1, local / el.fadeInFrames) : 1;
+        const fadeOut = el.fadeOutFrames > 0 ? Math.min(1, (dur - local) / el.fadeOutFrames) : 1;
+        const opacity = Math.max(0, Math.min(1, el.opacity * fadeIn * fadeOut));
 
-      if (isVideo) {
+        const fallbackZ = el.layer === "behind"
+          ? Math.max(1, 299 - index)
+          : Math.max(351, 399 - index);
+        const zIndex = zIndexMap?.get(`el:${el.id}`) ?? fallbackZ;
+
+        if (el.kind === "video") {
+          return (
+            <div
+              key={el.id}
+              style={{
+                position: "absolute",
+                inset: 0,
+                opacity,
+                mixBlendMode: el.blendMode ?? "screen",
+                zIndex,
+                pointerEvents: "none",
+              }}
+            >
+              <ElementVisual
+                presetId={el.presetId}
+                color={el.color}
+                accentColor={el.accentColor}
+                strokeWidth={el.strokeWidth}
+                label={el.label}
+                url={el.url}
+                frame={frame}
+                fps={fps}
+              />
+            </div>
+          );
+        }
+
         return (
           <div
             key={el.id}
             style={{
               position: "absolute",
-              inset: 0,
+              left: `${(el.x * 100).toFixed(2)}%`,
+              top: `${(el.y * 100).toFixed(2)}%`,
+              width: `${(el.scale * 100).toFixed(2)}%`,
+              transform: `translate(-50%, -50%) rotate(${el.rotation}deg)`,
               opacity,
-              mixBlendMode: el.blendMode ?? "screen",
-              zIndex: stackZ,
+              mixBlendMode: el.blendMode ?? "normal",
+              zIndex,
               pointerEvents: "none",
             }}
           >
@@ -785,77 +820,7 @@ export function ElementCanvasLayer({
             />
           </div>
         );
-      }
-
-      return (
-        <div
-          key={el.id}
-          style={{
-            position: "absolute",
-            left: `${(el.x * 100).toFixed(2)}%`,
-            top: `${(el.y * 100).toFixed(2)}%`,
-            width: `${(el.scale * 100).toFixed(2)}%`,
-            transform: `translate(-50%, -50%) rotate(${el.rotation}deg)`,
-            opacity,
-            mixBlendMode: el.blendMode ?? "normal",
-            zIndex: stackZ,
-            pointerEvents: "none",
-          }}
-        >
-          <ElementVisual
-            presetId={el.presetId}
-            color={el.color}
-            accentColor={el.accentColor}
-            strokeWidth={el.strokeWidth}
-            label={el.label}
-            url={el.url}
-            frame={frame}
-            fps={fps}
-          />
-        </div>
-      );
-    });
-
-  const indexed = elements.map((el, index) => ({ el, index }));
-  const behindVideos = indexed.filter(
-    ({ el }) =>
-      el.kind === "video" &&
-      (el.layer === "behind" || (el.layer === undefined && (el.blendMode ?? "screen") === "normal"))
-  );
-  const frontVideos = indexed.filter(
-    ({ el }) =>
-      el.kind === "video" &&
-      !(el.layer === "behind" || (el.layer === undefined && (el.blendMode ?? "screen") === "normal"))
-  );
-  const behindObjects = indexed.filter(
-    ({ el }) => el.kind !== "video" && (el.layer ?? (el.kind === "photo" ? "behind" : "front")) === "behind"
-  );
-  const frontObjects = indexed.filter(
-    ({ el }) => el.kind !== "video" && (el.layer ?? (el.kind === "photo" ? "behind" : "front")) === "front"
-  );
-
-  return (
-    <>
-      {behindVideos.length > 0 && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none" }}>
-          {renderItems(behindVideos, true)}
-        </div>
-      )}
-      {behindObjects.length > 0 && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 28, pointerEvents: "none" }}>
-          {renderItems(behindObjects, false)}
-        </div>
-      )}
-      {frontVideos.length > 0 && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 34, pointerEvents: "none" }}>
-          {renderItems(frontVideos, true)}
-        </div>
-      )}
-      {frontObjects.length > 0 && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 37, pointerEvents: "none" }}>
-          {renderItems(frontObjects, false)}
-        </div>
-      )}
+      })}
     </>
   );
 }

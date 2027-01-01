@@ -313,6 +313,8 @@ export interface EditDoc {
   imageOverlays?: ImageOverlayItem[];
   /** Canva-style Elements (shapes, graphics, photo backdrops, animated video overlays). */
   elements?: ElementOverlayItem[];
+  /** Unified global front-to-back stacking order across all overlays (`#1 Top -> #N Back`). */
+  layerOrder?: string[];
   /** Master speech gain and export EBU R128 loudness preset (-14 / -16 / -23 LUFS). */
   audioMix?: AudioMixConfig;
   /** Selected cover frame and optional overlay headline styling. */

@@ -2,8 +2,11 @@
 
 import * as React from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Flag,
   ImagePlus,
+  Layers,
   Loader2,
   Pause,
   Play,
@@ -18,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button, Tooltip, toast } from "@/components/ui";
 import { getEffectDefinition } from "@/components/editor/remotion/effects/registry";
+import { getOrderedLayers } from "@/lib/layer-order";
 import { getEffectiveSegments, useEditDocStore } from "@/stores/edit-doc-store";
 import { clamp } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -98,6 +102,8 @@ export function EditorTimeline({
   const updateEffect = useEditDocStore((s) => s.updateEffect);
   const updateAudioTrack = useEditDocStore((s) => s.updateAudioTrack);
   const updateImageOverlay = useEditDocStore((s) => s.updateImageOverlay);
+  const moveCanvasLayer = useEditDocStore((s) => s.moveCanvasLayer);
+  const [layersOpen, setLayersOpen] = React.useState(false);
 
   // Real lazy audio waveform cache (music track -> normalized peak array)
   const [waveforms, setWaveforms] = React.useState<Record<string, number[]>>(
@@ -587,6 +593,18 @@ export function EditorTimeline({
             </Button>
           </Tooltip>
 
+          <Tooltip content="Reorder all canvas layers (#1 Top → Back)" placement="top">
+            <Button
+              size="sm"
+              variant={layersOpen ? "primary" : "secondary"}
+              onClick={() => setLayersOpen((o) => !o)}
+              leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden="true" />}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span className="hidden sm:inline">Layers</span>
+            </Button>
+          </Tooltip>
+
           <Tooltip
             content="Generate FFmpeg filmstrip thumbnails"
             placement="top"
@@ -673,6 +691,128 @@ export function EditorTimeline({
           </button>
         </form>
       )}
+
+      {/* Unified Global Layer Order Strip (all overlays: Subs, Elements, Images, B-Roll, FX, HUD, Skill) */}
+      {layersOpen && (() => {
+        const orderedLayers = getOrderedLayers(doc);
+        return (
+          <div className="shrink-0 border-b border-rc-border bg-rc-surface/95 px-3 py-2 sm:px-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                <Layers className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+                All Layers ({orderedLayers.length})
+              </span>
+              <span className="text-[10px] text-rc-muted">
+                #1 Front → #{orderedLayers.length} Back (applies to preview &amp; MP4 export)
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {orderedLayers.map((layer, index) => (
+                <div
+                  key={layer.key}
+                  className="flex items-center gap-1 rounded-lg border border-rc-border bg-rc-bg/85 px-2 py-1 text-[10.5px]"
+                >
+                  <span className="font-mono text-[9.5px] font-bold text-[#FF9566]">
+                    #{index + 1}
+                  </span>
+                  <span className="rounded bg-rc-raised px-1 py-0.5 text-[8.5px] font-semibold uppercase text-rc-muted">
+                    {layer.badge}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (layer.from !== undefined) onSeek(layer.from);
+                    }}
+                    className="max-w-30 truncate text-left font-medium text-rc-text hover:text-[#FF9566]"
+                    title={layer.label}
+                  >
+                    {layer.label}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    aria-label={`Move ${layer.label} forward`}
+                    onClick={() => moveCanvasLayer(layer.key, "up")}
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
+                  >
+                    <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === orderedLayers.length - 1}
+                    aria-label={`Move ${layer.label} backward`}
+                    onClick={() => moveCanvasLayer(layer.key, "down")}
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
+                  >
+                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Unified Global Layer Order Strip (all overlays: Subs, Elements, Images, B-Roll, FX, HUD, Skill) */}
+      {layersOpen && (() => {
+        const orderedLayers = getOrderedLayers(doc);
+        return (
+          <div className="shrink-0 border-b border-rc-border bg-rc-surface/95 px-3 py-2 sm:px-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                <Layers className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+                All Layers ({orderedLayers.length})
+              </span>
+              <span className="text-[10px] text-rc-muted">
+                #1 Front → #{orderedLayers.length} Back (applies to preview &amp; MP4 export)
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {orderedLayers.map((layer, index) => (
+                <div
+                  key={layer.key}
+                  className="flex items-center gap-1 rounded-lg border border-rc-border bg-rc-bg/85 px-2 py-1 text-[10.5px]"
+                >
+                  <span className="font-mono text-[9.5px] font-bold text-[#FF9566]">
+                    #{index + 1}
+                  </span>
+                  <span className="rounded bg-rc-raised px-1 py-0.5 text-[8.5px] font-semibold uppercase text-rc-muted">
+                    {layer.badge}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (layer.from !== undefined) onSeek(layer.from);
+                    }}
+                    className="max-w-30 truncate text-left font-medium text-rc-text hover:text-[#FF9566]"
+                    title={layer.label}
+                  >
+                    {layer.label}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    aria-label={`Move ${layer.label} forward`}
+                    onClick={() => moveCanvasLayer(layer.key, "up")}
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
+                  >
+                    <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === orderedLayers.length - 1}
+                    aria-label={`Move ${layer.label} backward`}
+                    onClick={() => moveCanvasLayer(layer.key, "down")}
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
+                  >
+                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Zoomable scrollable tracks */}
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto px-3 py-2.5 sm:px-4">
@@ -850,157 +990,202 @@ export function EditorTimeline({
             })}
           </div>
 
-          {/* Draggable & Resizable Effects Track */}
-          <div className="relative h-6 rounded-md border border-white/6 bg-rc-bg/70">
-            {doc.effects.map((fx) => {
-              const def = getEffectDefinition(fx.type);
-              const live = effectPreview?.id === fx.id ? effectPreview : fx;
-              const left = (live.from / safeTotal) * 100;
-              const width = Math.max(
-                2,
-                ((live.to - live.from) / safeTotal) * 100,
-              );
+          {/* Draggable & Resizable Effects Tracks (stacked cleanly when overlapping) */}
+          {(() => {
+            const lanes: Array<typeof doc.effects> = [];
+            for (const fx of doc.effects) {
+              let placed = false;
+              for (const lane of lanes) {
+                const overlaps = lane.some((other) => fx.from < other.to && fx.to > other.from);
+                if (!overlaps) {
+                  lane.push(fx);
+                  placed = true;
+                  break;
+                }
+              }
+              if (!placed) lanes.push([fx]);
+            }
+            if (lanes.length === 0) lanes.push([]);
 
+            return lanes.map((lane, laneIdx) => (
+              <div
+                key={`fx-lane-${laneIdx}`}
+                className="relative h-6 rounded-md border border-white/6 bg-rc-bg/70"
+              >
+                {lane.map((fx) => {
+                  const def = getEffectDefinition(fx.type);
+                  const live = effectPreview?.id === fx.id ? effectPreview : fx;
+                  const left = (live.from / safeTotal) * 100;
+                  const width = Math.max(
+                    2,
+                    ((live.to - live.from) / safeTotal) * 100,
+                  );
+
+                  return (
+                    <div
+                      key={fx.id}
+                      style={{
+                        left: `${left}%`,
+                        width: `${width}%`,
+                        borderColor: `${def.color}AA`,
+                        backgroundColor: `${def.color}2E`,
+                      }}
+                      title={`${def.label}: ${live.from}f → ${live.to}f (drag to move, edges to resize)`}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        const originFrame = frameFromClientX(e.clientX);
+                        setDrag({
+                          kind: "effect-move",
+                          effectId: fx.id,
+                          originFrame,
+                          initialFrom: fx.from,
+                          initialTo: fx.to,
+                        });
+                      }}
+                      className="absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[5px] border px-2 active:cursor-grabbing"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Resize start of ${def.label}`}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const originFrame = frameFromClientX(e.clientX);
+                          setDrag({
+                            kind: "effect-start",
+                            effectId: fx.id,
+                            originFrame,
+                            initialFrom: fx.from,
+                            initialTo: fx.to,
+                          });
+                        }}
+                        style={{ backgroundColor: def.color }}
+                        className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
+                      />
+                      <span className="pointer-events-none truncate font-mono text-[9px] font-semibold text-white/95">
+                        {def.label}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Resize end of ${def.label}`}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const originFrame = frameFromClientX(e.clientX);
+                          setDrag({
+                            kind: "effect-end",
+                            effectId: fx.id,
+                            originFrame,
+                            initialFrom: fx.from,
+                            initialTo: fx.to,
+                          });
+                        }}
+                        style={{ backgroundColor: def.color }}
+                        className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ));
+          })()}
+
+          {/* Audio (Music & SFX) Tracks with Real Waveform & Auto-Stacked Lanes */}
+          {(doc.audioTracks ?? []).length > 0 && (() => {
+            const audioLanes: Array<NonNullable<typeof doc.audioTracks>> = [];
+            for (const track of doc.audioTracks ?? []) {
+              let placed = false;
+              for (const lane of audioLanes) {
+                const overlaps = lane.some((other) => track.from < other.to && track.to > other.from);
+                if (!overlaps) {
+                  lane.push(track);
+                  placed = true;
+                  break;
+                }
+              }
+              if (!placed) audioLanes.push([track]);
+            }
+
+            return audioLanes.map((lane, laneIdx) => (
+              <div
+                key={`aud-lane-${laneIdx}`}
+                className="relative h-7 rounded-md border border-white/5 bg-rc-bg/60"
+              >
+                {lane.map((track) => {
+                  const left = (track.from / safeTotal) * 100;
+                  const width = Math.max(
+                    1.5,
+                    ((track.to - track.from) / safeTotal) * 100,
+                  );
+                  const peaks = waveforms[track.id];
+                  return (
+                    <div
+                      key={track.id}
+                      onClick={() => onSeek(track.from)}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        const originFrame = frameFromClientX(e.clientX);
+                        setDrag({
+                          kind: "audio-move",
+                          trackId: track.id,
+                          originFrame,
+                          initialFrom: track.from,
+                          initialTo: track.to,
+                        });
+                      }}
+                      style={{ left: `${left}%`, width: `${width}%` }}
+                      title={`${track.name} (${track.from}–${track.to}f · drag to move & snap to beats)`}
+                      className={cn(
+                        "absolute inset-y-0.5 flex cursor-grab items-center overflow-hidden rounded-sm border px-1.5 text-[9px] font-medium active:cursor-grabbing",
+                        track.kind === "music"
+                          ? "border-rc-success/50 bg-rc-success/16 text-rc-success"
+                          : "border-rc-warning/50 bg-rc-warning/16 text-rc-warning",
+                      )}
+                    >
+                      {peaks && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 flex items-center gap-px px-0.5 opacity-45"
+                        >
+                          {peaks.map((amp, i) => (
+                            <span
+                              key={i}
+                              style={{ height: `${Math.round(amp * 88)}%` }}
+                              className={cn(
+                                "flex-1 rounded-full",
+                                track.kind === "music"
+                                  ? "bg-rc-success"
+                                  : "bg-rc-warning",
+                              )}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <span className="relative z-10 truncate drop-shadow">
+                        {track.kind === "music" ? "♪ " : "⚡ "}
+                        {track.name}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ));
+          })()}
+
+          {/* Draggable Image / B-Roll Overlays (each in its own row, with global layer #) */}
+          {(doc.imageOverlays ?? []).length > 0 && (() => {
+            const globalOrder = getOrderedLayers(doc).map((l) => l.key);
+            return (doc.imageOverlays ?? []).map((img) => {
+              const left = (img.from / safeTotal) * 100;
+              const width = Math.max(
+                1.5,
+                ((img.to - img.from) / safeTotal) * 100,
+              );
+              const layerNum = globalOrder.indexOf(`img:${img.id}`) + 1;
               return (
                 <div
-                  key={fx.id}
-                  style={{
-                    left: `${left}%`,
-                    width: `${width}%`,
-                    borderColor: `${def.color}AA`,
-                    backgroundColor: `${def.color}2E`,
-                  }}
-                  title={`${def.label}: ${live.from}f → ${live.to}f (drag to move, edges to resize)`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    const originFrame = frameFromClientX(e.clientX);
-                    setDrag({
-                      kind: "effect-move",
-                      effectId: fx.id,
-                      originFrame,
-                      initialFrom: fx.from,
-                      initialTo: fx.to,
-                    });
-                  }}
-                  className="absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[5px] border px-2 active:cursor-grabbing"
+                  key={img.id}
+                  className="relative h-6 rounded-md border border-white/5 bg-rc-bg/60"
                 >
-                  <button
-                    type="button"
-                    aria-label={`Resize start of ${def.label}`}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const originFrame = frameFromClientX(e.clientX);
-                      setDrag({
-                        kind: "effect-start",
-                        effectId: fx.id,
-                        originFrame,
-                        initialFrom: fx.from,
-                        initialTo: fx.to,
-                      });
-                    }}
-                    style={{ backgroundColor: def.color }}
-                    className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
-                  />
-                  <span className="pointer-events-none truncate font-mono text-[9px] font-semibold text-white/95">
-                    {def.label}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Resize end of ${def.label}`}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const originFrame = frameFromClientX(e.clientX);
-                      setDrag({
-                        kind: "effect-end",
-                        effectId: fx.id,
-                        originFrame,
-                        initialFrom: fx.from,
-                        initialTo: fx.to,
-                      });
-                    }}
-                    style={{ backgroundColor: def.color }}
-                    className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Audio (Music & SFX) Track with Real Waveform & Beat-Snap Drag */}
-          {(doc.audioTracks ?? []).length > 0 && (
-            <div className="relative h-7 rounded-md border border-white/5 bg-rc-bg/60">
-              {(doc.audioTracks ?? []).map((track) => {
-                const left = (track.from / safeTotal) * 100;
-                const width = Math.max(
-                  1.5,
-                  ((track.to - track.from) / safeTotal) * 100,
-                );
-                const peaks = waveforms[track.id];
-                return (
                   <div
-                    key={track.id}
-                    onClick={() => onSeek(track.from)}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const originFrame = frameFromClientX(e.clientX);
-                      setDrag({
-                        kind: "audio-move",
-                        trackId: track.id,
-                        originFrame,
-                        initialFrom: track.from,
-                        initialTo: track.to,
-                      });
-                    }}
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${track.name} (${track.from}–${track.to}f · drag to move & snap to beats)`}
-                    className={cn(
-                      "absolute inset-y-0.5 flex cursor-grab items-center overflow-hidden rounded-sm border px-1.5 text-[9px] font-medium active:cursor-grabbing",
-                      track.kind === "music"
-                        ? "border-rc-success/50 bg-rc-success/16 text-rc-success"
-                        : "border-rc-warning/50 bg-rc-warning/16 text-rc-warning",
-                    )}
-                  >
-                    {peaks && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 flex items-center gap-px px-0.5 opacity-45"
-                      >
-                        {peaks.map((amp, i) => (
-                          <span
-                            key={i}
-                            style={{ height: `${Math.round(amp * 88)}%` }}
-                            className={cn(
-                              "flex-1 rounded-full",
-                              track.kind === "music"
-                                ? "bg-rc-success"
-                                : "bg-rc-warning",
-                            )}
-                          />
-                        ))}
-                      </div>
-                    )}
-                    <span className="relative z-10 truncate drop-shadow">
-                      {track.kind === "music" ? "♪ " : "⚡ "}
-                      {track.name}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Draggable Image / B-Roll Overlays Track (snaps to beats) */}
-          {(doc.imageOverlays ?? []).length > 0 && (
-            <div className="relative h-6 rounded-md border border-white/5 bg-rc-bg/60">
-              {(doc.imageOverlays ?? []).map((img) => {
-                const left = (img.from / safeTotal) * 100;
-                const width = Math.max(
-                  1.5,
-                  ((img.to - img.from) / safeTotal) * 100,
-                );
-                return (
-                  <div
-                    key={img.id}
                     onClick={() => onSeek(img.from)}
                     onPointerDown={(e) => {
                       e.stopPropagation();
@@ -1014,27 +1199,34 @@ export function EditorTimeline({
                       });
                     }}
                     style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${img.name} (${img.from}–${img.to}f · drag to move & snap to beats)`}
-                    className="absolute inset-y-0.5 flex cursor-grab items-center overflow-hidden truncate rounded-sm border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE] active:cursor-grabbing"
+                    title={`Layer #${layerNum || "?"}: ${img.name} (${img.from}–${img.to}f · drag to move)`}
+                    className="absolute inset-y-0.5 flex cursor-grab items-center gap-1 overflow-hidden truncate rounded-sm border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-1.5 text-[9px] font-medium text-[#DDD6FE] active:cursor-grabbing"
                   >
+                    {layerNum > 0 && (
+                      <span className="shrink-0 font-mono text-[8.5px] font-bold text-white/90">
+                        #{layerNum}
+                      </span>
+                    )}
                     <span className="truncate">
                       {img.brollLabel ? "🎬 " : "🖼 "}
                       {img.name}
                     </span>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                </div>
+              );
+            });
+          })()}
 
-          {/* Canva-style Stacked Element Layers (L1 Top → L2 Behind L1 → L3 Behind L2) */}
-          {(doc.elements ?? []).length > 0 &&
-            (doc.elements ?? []).map((el, index) => {
+          {/* Canva-style Stacked Element Layers (with global layer #) */}
+          {(doc.elements ?? []).length > 0 && (() => {
+            const globalOrder = getOrderedLayers(doc).map((l) => l.key);
+            return (doc.elements ?? []).map((el) => {
               const left = (el.from / safeTotal) * 100;
               const width = Math.max(
                 1.5,
                 ((el.to - el.from) / safeTotal) * 100,
               );
+              const layerNum = globalOrder.indexOf(`el:${el.id}`) + 1;
               return (
                 <div
                   key={el.id}
@@ -1044,11 +1236,11 @@ export function EditorTimeline({
                     type="button"
                     onClick={() => onSeek(el.from)}
                     style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`Layer #${index + 1}: ${el.name} (${el.kind} · ${el.from}–${el.to}f)`}
+                    title={`Layer #${layerNum || "?"}: ${el.name} (${el.kind} · ${el.from}–${el.to}f)`}
                     className="absolute inset-y-0.5 flex items-center gap-1 overflow-hidden truncate rounded-sm border border-rc-warning/55 bg-rc-warning/18 px-1.5 text-[9px] font-medium text-[#FEF3C7] hover:bg-rc-warning/30"
                   >
                     <span className="shrink-0 font-mono text-[8.5px] font-bold text-[#FDE68A]">
-                      L{index + 1}
+                      #{layerNum || "?"}
                     </span>
                     <span className="truncate">
                       {el.kind === "video"
@@ -1063,7 +1255,8 @@ export function EditorTimeline({
                   </button>
                 </div>
               );
-            })}
+            });
+          })()}
 
           {/* Vertical Playhead Needle */}
           <div

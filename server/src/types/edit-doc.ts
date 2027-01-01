@@ -276,6 +276,8 @@ export interface EditDoc {
   audioTracks?: AudioTrackItem[];
   imageOverlays?: ImageOverlayItem[];
   elements?: ElementOverlayItem[];
+  /** Unified global front-to-back stacking order across all overlays. */
+  layerOrder?: string[];
   audioMix?: AudioMixConfig;
   cover?: CoverConfig;
   skillOverlay?: string | null;

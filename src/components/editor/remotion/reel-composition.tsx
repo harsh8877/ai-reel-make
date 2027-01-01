@@ -16,6 +16,7 @@ import { getEffectDefinition } from "./effects/registry";
 import { resolveCropAtFrame } from "@/lib/crop-math";
 import { SkillArtwork } from "@/components/skills/skill-artwork";
 import { ElementCanvasLayer } from "./element-renderer";
+import { buildLayerZIndexMap, getLayerZIndex } from "@/lib/layer-order";
 
 export interface ReelCompositionProps {
   doc: EditDoc;
@@ -121,6 +122,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
   const speechVolume = doc.audioMix?.speechVolume ?? 1;
   const audioTracks = doc.audioTracks ?? [];
   const imageOverlays = doc.imageOverlays ?? [];
+  const layerZMap = React.useMemo(() => buildLayerZIndexMap(doc), [doc]);
 
   // Split effects: background-layer (text-behind-speaker) vs top overlays (flash, progress, keywords)
   const behindSubtitleEffects = effects.filter((fx) => fx.type === "text-behind-speaker");
@@ -200,7 +202,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           top: 64,
           left: 56,
           right: 56,
-          zIndex: 30,
+          zIndex: getLayerZIndex(layerZMap, "sys:hud", 300),
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -246,7 +248,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             right: 112,
             top: `${safePositionY}%`,
             transform: "translateY(-50%)",
-            zIndex: 40,
+            zIndex: getLayerZIndex(layerZMap, "sys:subtitles", 400),
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
@@ -308,13 +310,22 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
         const Overlay = def?.Overlay;
         if (!Overlay) return null;
         return (
-          <Overlay
+          <div
             key={fx.id}
-            effect={fx}
-            frame={frame}
-            totalFrames={durationInFrames}
-            fps={fps}
-          />
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: getLayerZIndex(layerZMap, `fx:${fx.id}`, 340),
+              pointerEvents: "none",
+            }}
+          >
+            <Overlay
+              effect={fx}
+              frame={frame}
+              totalFrames={durationInFrames}
+              fps={fps}
+            />
+          </div>
         );
       })}
 
@@ -350,7 +361,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
               width: `${(img.scale * 100).toFixed(2)}%`,
               transform: "translate(-50%, -50%)",
               opacity: computedOpacity,
-              zIndex: 35,
+              zIndex: getLayerZIndex(layerZMap, `img:${img.id}`, 350),
               pointerEvents: "none",
               borderRadius: 20,
               overflow: "hidden",
@@ -374,7 +385,12 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
 
       {/* Canva-style Elements (Shapes, Graphics, Photo Backdrops & Motion Video Overlays) */}
       {(doc.elements ?? []).length > 0 && (
-        <ElementCanvasLayer elements={doc.elements ?? []} frame={frame} fps={fps} />
+        <ElementCanvasLayer
+          elements={doc.elements ?? []}
+          frame={frame}
+          fps={fps}
+          zIndexMap={layerZMap}
+        />
       )}
 
       {/* Brand Kit Watermark Logo & Intro / Outro Card */}
@@ -389,7 +405,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             height: "auto",
             transform: "translate(-50%, -50%)",
             opacity: Math.max(0.1, Math.min(1, doc.brandOverlay.opacity)),
-            zIndex: 45,
+            zIndex: getLayerZIndex(layerZMap, "sys:brand-logo", 450),
             pointerEvents: "none",
             borderRadius: 12,
           }}
@@ -408,7 +424,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             color: "#FFFFFF",
             fontSize: 30,
             fontWeight: 700,
-            zIndex: 46,
+            zIndex: 460,
             boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
             whiteSpace: "nowrap",
           }}
@@ -429,7 +445,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             color: "#FFFFFF",
             fontSize: 32,
             fontWeight: 700,
-            zIndex: 46,
+            zIndex: 460,
             boxShadow: "0 14px 36px rgba(0,0,0,0.45)",
             whiteSpace: "nowrap",
           }}
@@ -478,7 +494,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           style={{
             position: "absolute",
             inset: 0,
-            zIndex: 18,
+            zIndex: getLayerZIndex(layerZMap, "sys:skill", 18),
             pointerEvents: "none",
           }}
         >
@@ -493,7 +509,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
             position: "absolute",
             left: 44,
             bottom: 48,
-            zIndex: 55,
+            zIndex: 550,
             padding: "8px 18px",
             borderRadius: 999,
             background: "rgba(11,11,15,0.72)",

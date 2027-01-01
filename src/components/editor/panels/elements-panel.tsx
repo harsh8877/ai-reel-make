@@ -32,6 +32,7 @@ import {
   type ElementPreset,
 } from "@/components/editor/remotion/element-catalog";
 import { ElementVisual } from "@/components/editor/remotion/element-renderer";
+import { getOrderedLayers } from "@/lib/layer-order";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import type { ElementBlendMode, ElementKind, ElementOverlayItem } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
@@ -61,7 +62,7 @@ export function ElementsPanel() {
   const addElement = useEditDocStore((s) => s.addElement);
   const updateElement = useEditDocStore((s) => s.updateElement);
   const removeElement = useEditDocStore((s) => s.removeElement);
-  const moveElementLayer = useEditDocStore((s) => s.moveElementLayer);
+  const moveCanvasLayer = useEditDocStore((s) => s.moveCanvasLayer);
 
   const [tab, setTab] = React.useState<ElementTab>("all");
   const [query, setQuery] = React.useState("");
@@ -661,16 +662,25 @@ export function ElementsPanel() {
         </div>
       )}
 
-      {/* Active Elements Inspector */}
-      {elements.length > 0 && (
+      {/* Active Elements Inspector (synced with unified global layer order) */}
+      {elements.length > 0 && (() => {
+        const globalLayers = getOrderedLayers(doc).map((l) => l.key);
+        const elementById = new Map(elements.map((el) => [el.id, el]));
+        const orderedElements = globalLayers
+          .filter((k) => k.startsWith("el:"))
+          .map((k) => elementById.get(k.slice(3)))
+          .filter((el): el is ElementOverlayItem => Boolean(el));
+
+        return (
         <div className="space-y-3 border-t border-rc-border pt-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
-              Layers ({elements.length})
+              Elements ({orderedElements.length})
             </p>
-            <span className="text-[9.5px] text-rc-muted">#1 Top → #{elements.length} Back</span>
+            <span className="text-[9.5px] text-rc-muted">Global #1 Top → #{globalLayers.length} Back</span>
           </div>
-          {elements.map((el, index) => {
+          {orderedElements.map((el) => {
+            const globalIndex = globalLayers.indexOf(`el:${el.id}`);
             const preset = getElementPreset(el.presetId);
             const isVideo = el.kind === "video";
             const supportsLabel = Boolean(preset?.supportsLabel);
@@ -688,7 +698,7 @@ export function ElementsPanel() {
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="shrink-0 rounded bg-rc-accent-start/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#FF9566]">
-                      #{index + 1}
+                      #{globalIndex + 1}
                     </span>
                     <span className="shrink-0 rounded bg-rc-raised px-1.5 py-0.5 text-[9px] font-semibold uppercase text-rc-muted">
                       {el.kind}
@@ -698,20 +708,20 @@ export function ElementsPanel() {
                   <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
-                      disabled={index === 0}
+                      disabled={globalIndex <= 0}
                       title="Move layer forward (above previous)"
                       aria-label={`Move ${el.name} forward`}
-                      onClick={() => moveElementLayer(el.id, "up")}
+                      onClick={() => moveCanvasLayer(`el:${el.id}`, "up")}
                       className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:bg-white/8 hover:text-rc-text disabled:opacity-30"
                     >
                       <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      disabled={index === elements.length - 1}
+                      disabled={globalIndex >= globalLayers.length - 1}
                       title="Move layer backward (behind next)"
                       aria-label={`Move ${el.name} backward`}
-                      onClick={() => moveElementLayer(el.id, "down")}
+                      onClick={() => moveCanvasLayer(`el:${el.id}`, "down")}
                       className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:bg-white/8 hover:text-rc-text disabled:opacity-30"
                     >
                       <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -816,13 +826,7 @@ export function ElementsPanel() {
 
                 {/* Layer Order (Send Behind / Bring Front relative to image overlays) */}
                 {(() => {
-                  const activeLayer =
-                    el.layer ??
-                    (el.kind === "photo"
-                      ? "behind"
-                      : el.kind === "video" && (el.blendMode ?? "screen") === "normal"
-                        ? "behind"
-                        : "front");
+                  const activeLayer = el.layer ?? "front";
                   return (
                     <div className="space-y-1">
                       <span className="text-[10px] text-rc-muted">Layer Order</span>
@@ -905,7 +909,8 @@ export function ElementsPanel() {
             );
           })}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
