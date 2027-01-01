@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { UnrecoverableError } from "bullmq";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import type { TranscriptionProvider, TranscriptResult } from "./types.js";
@@ -62,20 +63,34 @@ export class WhisperTranscriptionProvider implements TranscriptionProvider {
     form.append("timestamp_granularities[]", "segment");
 
     const endpoint = `${env.WHISPER_BASE_URL.replace(/\/+$/, "")}/audio/transcriptions`;
+    const timeoutSignal = AbortSignal.timeout(120_000);
+    const combinedSignal = signal
+      ? AbortSignal.any([signal, timeoutSignal])
+      : timeoutSignal;
+
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.WHISPER_API_KEY}`,
       },
       body: form,
-      signal,
+      signal: combinedSignal,
     });
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      throw new Error(
-        `Whisper transcription failed (${response.status}): ${errorText.slice(0, 400)}`
-      );
+      const message = `Whisper transcription failed (${response.status}): ${errorText.slice(0, 400)}`;
+      if (response.status === 429) {
+        const retryAfterSec = Number(response.headers.get("retry-after"));
+        const isHourlyLimit =
+          errorText.includes("rate_limit_exceeded") ||
+          errorText.includes("per hour") ||
+          (Number.isFinite(retryAfterSec) && retryAfterSec > 30);
+        if (isHourlyLimit) {
+          throw new UnrecoverableError(message);
+        }
+      }
+      throw new Error(message);
     }
 
     const raw = await response.json();

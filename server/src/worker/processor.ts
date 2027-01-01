@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import mongoose from "mongoose";
-import type { Job as BullJob } from "bullmq";
+import { UnrecoverableError, type Job as BullJob } from "bullmq";
 import { downloadR2ObjectToFile, uploadFileToR2 } from "../config/r2.js";
 import { Project } from "../models/Project.js";
 import { Job } from "../models/Job.js";
@@ -15,6 +15,7 @@ import {
   extractAudioToMp3,
   extractFilmstripThumbnails,
   extractThumbnailJpg,
+  probeVideoStreamInfo,
 } from "./ffmpeg.js";
 import type { ReelProcessingJobData } from "./queue.js";
 
@@ -161,30 +162,44 @@ export async function processReelJob(
     );
     const dlStartMs = Date.now();
     await downloadR2ObjectToFile(project.r2Key, sourceVideoPath);
-    console.log(`[worker] project=${projectId} download=${Date.now() - dlStartMs}ms`);
-
-    await reportProgress(
-      bullJob,
-      jobDocId,
-      "transcribing",
-      22,
-      "Extracting mono 16kHz audio with FFmpeg…"
+    const streamInfo = await probeVideoStreamInfo(sourceVideoPath);
+    console.log(
+      `[worker] project=${projectId} download+probe=${Date.now() - dlStartMs}ms codec=${streamInfo.videoCodec ?? "?"}/${streamInfo.audioCodec ?? "none"} fps=${streamInfo.fps ?? "?"} copyable=${streamInfo.isH264AacCopyable}`
     );
-    const audioStartMs = Date.now();
-    await extractAudioToMp3(sourceVideoPath, extractedAudioPath);
-    console.log(`[worker] project=${projectId} extractAudio=${Date.now() - audioStartMs}ms`);
 
-    // 2. Transcribe with word-level timestamps
-    await reportProgress(
-      bullJob,
-      jobDocId,
-      "transcribing",
-      36,
-      `Transcribing with ${providers.transcription.name}…`
-    );
-    const whisperStartMs = Date.now();
-    const transcript = await providers.transcription.transcribe(extractedAudioPath);
-    console.log(`[worker] project=${projectId} transcribe=${Date.now() - whisperStartMs}ms`);
+    let transcript;
+    if (streamInfo.hasAudio) {
+      await reportProgress(
+        bullJob,
+        jobDocId,
+        "transcribing",
+        22,
+        "Extracting mono 16kHz audio with FFmpeg…"
+      );
+      const audioStartMs = Date.now();
+      await extractAudioToMp3(sourceVideoPath, extractedAudioPath);
+      console.log(`[worker] project=${projectId} extractAudio=${Date.now() - audioStartMs}ms`);
+
+      // 2. Transcribe with word-level timestamps
+      await reportProgress(
+        bullJob,
+        jobDocId,
+        "transcribing",
+        36,
+        `Transcribing with ${providers.transcription.name}…`
+      );
+      const whisperStartMs = Date.now();
+      transcript = await providers.transcription.transcribe(extractedAudioPath);
+      console.log(`[worker] project=${projectId} transcribe=${Date.now() - whisperStartMs}ms`);
+    } else {
+      console.log(`[worker] project=${projectId} silent video (no audio stream) — skipping Whisper`);
+      transcript = {
+        text: "",
+        durationSec: project.durationSec ?? 0,
+        words: [],
+        segments: [],
+      };
+    }
     const videoDurationSec = project.durationSec ?? transcript.durationSec;
 
     // 3. LLM moment selection (3–5 moments, 30–60s, Zod-validated) + sentence boundary snap
@@ -236,26 +251,50 @@ export async function processReelJob(
       );
 
       const cutStartMs = Date.now();
-      const cutResult = await cutFastSegmentCopy(
-        sourceVideoPath,
-        localClipPath,
-        moment.start,
-        moment.end
-      );
-      const clipStartSec = cutResult.actualStartSec;
-      const clipEndSec = cutResult.actualEndSec;
+      // Fast-path: when a single H.264/AAC moment spans the full uploaded video,
+      // reuse the existing R2/Supabase source object directly (zero cut, zero re-upload).
+      const spansFullSource =
+        snappedMoments.length === 1 &&
+        streamInfo.isH264AacCopyable &&
+        moment.start <= 0.5 &&
+        videoDurationSec - moment.end <= 0.5;
+
+      let mediaInputPath = localClipPath;
+      let clipVideoKey = r2ClipKey;
+      let clipStartSec = moment.start;
+      let clipEndSec = moment.end;
+      let cutMode = "encode";
+
+      if (spansFullSource) {
+        mediaInputPath = sourceVideoPath;
+        clipVideoKey = project.r2Key;
+        clipStartSec = 0;
+        clipEndSec = Number(videoDurationSec.toFixed(3));
+        cutMode = "reuse-source";
+      } else {
+        const cutResult = await cutFastSegmentCopy(
+          sourceVideoPath,
+          localClipPath,
+          moment.start,
+          moment.end,
+          streamInfo
+        );
+        clipStartSec = cutResult.actualStartSec;
+        clipEndSec = cutResult.actualEndSec;
+        cutMode = cutResult.usedStreamCopy ? "copy" : "encode";
+      }
 
       // Extract thumbnail and filmstrip sequentially to keep RAM safe
       const clipDurationSec = Math.max(1, clipEndSec - clipStartSec);
-      await extractThumbnailJpg(localClipPath, localThumbPath).catch(() => undefined);
+      await extractThumbnailJpg(mediaInputPath, localThumbPath).catch(() => undefined);
       const localStripPaths = await extractFilmstripThumbnails(
-        localClipPath,
+        mediaInputPath,
         localStripDir,
         clipDurationSec,
         10
       ).catch(() => [] as string[]);
       console.log(
-        `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} mode=${cutResult.usedStreamCopy ? "copy" : "encode"} cut+thumbs=${Date.now() - cutStartMs}ms`
+        `[worker] project=${projectId} clip=${i + 1}/${snappedMoments.length} mode=${cutMode} cut+thumbs=${Date.now() - cutStartMs}ms`
       );
 
       const editDoc = buildInitialEditDoc({
@@ -266,13 +305,17 @@ export async function processReelJob(
       });
 
       const upStartMs = Date.now();
-      await uploadFileToR2(localClipPath, r2ClipKey, "video/mp4");
-      const thumbUploaded = await uploadFileToR2(localThumbPath, r2ThumbKey, "image/jpeg")
-        .then(() => true)
-        .catch(() => false);
+      const [, thumbUploaded] = await Promise.all([
+        spansFullSource
+          ? Promise.resolve()
+          : uploadFileToR2(localClipPath, r2ClipKey, "video/mp4"),
+        uploadFileToR2(localThumbPath, r2ThumbKey, "image/jpeg")
+          .then(() => true)
+          .catch(() => false),
+      ]);
 
       const filmstripKeys: string[] = [];
-      const STRIP_UPLOAD_CONCURRENCY = 3;
+      const STRIP_UPLOAD_CONCURRENCY = 4;
       for (let f = 0; f < localStripPaths.length; f += STRIP_UPLOAD_CONCURRENCY) {
         const batch = localStripPaths.slice(f, f + STRIP_UPLOAD_CONCURRENCY);
         const results = await Promise.all(
@@ -302,7 +345,7 @@ export async function processReelJob(
         durationSec: Number(clipDurationSec.toFixed(2)),
         whyThisMoment: moment.reason,
         viralScore: Math.max(78, 96 - i * 4),
-        videoKey: r2ClipKey,
+        videoKey: clipVideoKey,
         thumbnailKey: thumbUploaded ? r2ThumbKey : undefined,
         filmstripKeys,
         status: "ready" as const,
@@ -339,7 +382,9 @@ export async function processReelJob(
 
     return { clipsCreated: clipDocs.length };
   } catch (err) {
-    const isFinalAttempt = bullJob.attemptsMade + 1 >= (bullJob.opts.attempts ?? 1);
+    const isUnrecoverable = err instanceof UnrecoverableError;
+    const isFinalAttempt =
+      isUnrecoverable || bullJob.attemptsMade + 1 >= (bullJob.opts.attempts ?? 1);
     const errorMessage = err instanceof Error ? err.message : "Unknown worker error";
 
     if (isFinalAttempt) {
@@ -350,7 +395,9 @@ export async function processReelJob(
         $set: {
           status: "failed",
           errorMessage,
-          message: "Processing failed after retries.",
+          message: isUnrecoverable
+            ? "Processing stopped: rate limit or non-retryable error."
+            : "Processing failed after retries.",
           completedAt: new Date(),
         },
       });

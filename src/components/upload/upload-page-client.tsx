@@ -72,10 +72,12 @@ function UploadPageInner() {
   const prefersReducedMotion = useReducedMotion();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const abortRef = React.useRef<AbortController | null>(null);
+  const isStartingRef = React.useRef(false);
   const pollTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopPollRef = React.useRef<(() => void) | null>(null);
 
   const [stage, setStage] = React.useState<UploadStage>("select");
+  const [isStarting, setIsStarting] = React.useState(false);
   const [isDragging, setIsDragging] = React.useState(false);
   const [error, setError] = React.useState<{ title: string; detail?: string } | null>(null);
   const [selected, setSelected] = React.useState<SelectedVideo | null>(null);
@@ -107,6 +109,8 @@ function UploadPageInner() {
   const resetToSelect = React.useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    isStartingRef.current = false;
+    setIsStarting(false);
     clearPollTimer();
     if (selected?.objectUrl) {
       URL.revokeObjectURL(selected.objectUrl);
@@ -235,7 +239,9 @@ function UploadPageInner() {
   }, []);
 
   const handleStartUpload = React.useCallback(async () => {
-    if (!selected) return;
+    if (!selected || isStartingRef.current) return;
+    isStartingRef.current = true;
+    setIsStarting(true);
     setError(null);
     setFailureMessage("");
     setStage("processing");
@@ -306,6 +312,8 @@ function UploadPageInner() {
       setError({ title: "Upload failed", detail: message });
     } finally {
       abortRef.current = null;
+      isStartingRef.current = false;
+      setIsStarting(false);
     }
   }, [selected, pollJob]);
 
@@ -561,6 +569,9 @@ function UploadPageInner() {
                     <Button
                       size="lg"
                       variant="primary"
+                      isLoading={isStarting}
+                      loadingText="Starting…"
+                      disabled={isStarting}
                       onClick={() => void handleStartUpload()}
                       rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                       className="w-full sm:w-auto"

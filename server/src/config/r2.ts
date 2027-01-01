@@ -135,12 +135,14 @@ export async function uploadFileToR2(
   key: string,
   contentType: string
 ): Promise<void> {
+  const stat = await fs.promises.stat(localPath);
   const stream = fs.createReadStream(localPath);
   await r2Client.send(
     new PutObjectCommand({
       Bucket: env.R2_BUCKET_NAME,
       Key: key,
       Body: stream,
+      ContentLength: stat.size,
       ContentType: contentType,
     })
   );

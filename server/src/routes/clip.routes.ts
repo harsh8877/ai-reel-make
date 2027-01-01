@@ -225,8 +225,19 @@ clipRouter.delete(
       throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
     }
 
+    const sourceProject = await Project.findOne({
+      _id: deleted.projectId,
+      userId: authUser.userId,
+    })
+      .select("r2Key")
+      .lean();
+    const shouldDeleteVideoKey =
+      Boolean(deleted.videoKey) && deleted.videoKey !== sourceProject?.r2Key;
+
     await Promise.allSettled([
-      deleted.videoKey ? deleteR2Object(deleted.videoKey) : Promise.resolve(),
+      shouldDeleteVideoKey && deleted.videoKey
+        ? deleteR2Object(deleted.videoKey)
+        : Promise.resolve(),
       deleted.thumbnailKey ? deleteR2Object(deleted.thumbnailKey) : Promise.resolve(),
       deleted.coverKey ? deleteR2Object(deleted.coverKey) : Promise.resolve(),
       ...(deleted.filmstripKeys ?? []).map((key) => deleteR2Object(key)),
@@ -288,7 +299,9 @@ clipRouter.post(
       ).catch(() => [] as string[]);
 
       const r2ClipKey =
-        clip.videoKey ?? `clips/${authUser.userId.toString()}/${project._id.toString()}/${clip._id.toString()}.mp4`;
+        clip.videoKey && clip.videoKey !== project.r2Key
+          ? clip.videoKey
+          : `clips/${authUser.userId.toString()}/${project._id.toString()}/${clip._id.toString()}.mp4`;
       const r2ThumbKey =
         clip.thumbnailKey ?? `clips/${authUser.userId.toString()}/${project._id.toString()}/${clip._id.toString()}.jpg`;
 

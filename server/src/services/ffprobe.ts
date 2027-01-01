@@ -36,18 +36,18 @@ export async function probeMediaDuration(source: string): Promise<MediaProbeResu
   const args = [
     "-v",
     "error",
-    ...(isRemote ? ["-rw_timeout", "8000000"] : []),
+    ...(isRemote ? ["-rw_timeout", "12000000"] : []),
     "-print_format",
     "json",
-    "-show_format",
-    "-show_streams",
+    "-show_entries",
+    "format=duration,format_name:stream=codec_type,codec_name,width,height",
     source,
   ];
 
   let stdout = "";
   try {
     const result = await execFileAsync(env.FFPROBE_PATH, args, {
-      timeout: isRemote ? 12_000 : 20_000,
+      timeout: isRemote ? 15_000 : 20_000,
       maxBuffer: 2 * 1024 * 1024,
     });
     stdout = result.stdout;

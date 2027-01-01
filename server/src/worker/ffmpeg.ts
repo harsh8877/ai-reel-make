@@ -6,14 +6,15 @@ const execFileAsync = promisify(execFile);
 
 /**
  * Limits FFmpeg thread count in production (e.g. Render 512 MB free tier) to avoid
- * host-core thread inflation and OOM kills inside small containers.
+ * host-core thread inflation and OOM kills inside small containers while still
+ * allowing 2 threads instead of starving at 1 thread on heavy HEVC/4K sources.
  */
 function getFfmpegThreads(): string {
   const configured = process.env.FFMPEG_THREADS?.trim();
   if (configured && /^\d+$/.test(configured)) {
     return configured;
   }
-  return env.NODE_ENV === "production" ? "1" : "0";
+  return env.NODE_ENV === "production" ? "2" : "0";
 }
 
 /**
@@ -65,11 +66,23 @@ export interface FastCutResult {
   usedStreamCopy: boolean;
 }
 
+export interface VideoStreamInfo {
+  isH264AacCopyable: boolean;
+  hasAudio: boolean;
+  videoCodec?: string;
+  audioCodec?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+}
+
 /**
- * Checks whether a local media file contains H.264 video and AAC (or no) audio,
- * making it safe to remux directly into an MP4 with FFmpeg `-c copy`.
+ * Probes codec, audio presence, resolution, and frame rate once per source video
+ * so the worker avoids spawning `ffprobe` repeatedly for every clip.
  */
-async function isMp4StreamCopyCompatible(inputVideoPath: string): Promise<boolean> {
+export async function probeVideoStreamInfo(
+  inputVideoPath: string
+): Promise<VideoStreamInfo> {
   try {
     const { stdout } = await execFileAsync(
       env.FFPROBE_PATH,
@@ -77,7 +90,7 @@ async function isMp4StreamCopyCompatible(inputVideoPath: string): Promise<boolea
         "-v",
         "error",
         "-show_entries",
-        "stream=codec_type,codec_name",
+        "stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate",
         "-of",
         "json",
         inputVideoPath,
@@ -85,20 +98,52 @@ async function isMp4StreamCopyCompatible(inputVideoPath: string): Promise<boolea
       { timeout: 15_000, maxBuffer: 1024 * 1024 }
     );
     const parsed = JSON.parse(stdout) as {
-      streams?: Array<{ codec_type?: string; codec_name?: string }>;
+      streams?: Array<{
+        codec_type?: string;
+        codec_name?: string;
+        width?: number;
+        height?: number;
+        r_frame_rate?: string;
+        avg_frame_rate?: string;
+      }>;
     };
     const video = parsed.streams?.find((s) => s.codec_type === "video");
     const audio = parsed.streams?.find((s) => s.codec_type === "audio");
-    if (!video || video.codec_name !== "h264") return false;
-    if (audio && audio.codec_name !== "aac") return false;
-    return true;
+
+    const parseRate = (raw?: string): number | undefined => {
+      if (!raw || !raw.includes("/")) return undefined;
+      const [numStr, denStr] = raw.split("/");
+      const num = Number(numStr);
+      const den = Number(denStr);
+      if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0) return undefined;
+      const val = num / den;
+      return val > 0 && val <= 240 ? Number(val.toFixed(2)) : undefined;
+    };
+
+    const fps = parseRate(video?.avg_frame_rate) ?? parseRate(video?.r_frame_rate);
+    const isH264AacCopyable = Boolean(
+      video?.codec_name === "h264" && (!audio || audio.codec_name === "aac")
+    );
+
+    return {
+      isH264AacCopyable,
+      hasAudio: Boolean(audio),
+      videoCodec: video?.codec_name,
+      audioCodec: audio?.codec_name,
+      width: video?.width,
+      height: video?.height,
+      fps,
+    };
   } catch {
-    return false;
+    return {
+      isH264AacCopyable: false,
+      hasAudio: true,
+    };
   }
 }
 
 /**
- * Finds the nearest video keyframe PTS at or before `targetSec` (within 10 seconds)
+ * Finds the nearest video keyframe PTS at or before `targetSec` (within 15 seconds)
  * so stream-copy cutting stays frame- and subtitle-synced.
  */
 async function findKeyframeAtOrBefore(
@@ -106,7 +151,7 @@ async function findKeyframeAtOrBefore(
   targetSec: number
 ): Promise<number | null> {
   if (targetSec <= 0.05) return 0;
-  const searchFrom = Math.max(0, targetSec - 10);
+  const searchFrom = Math.max(0, targetSec - 15);
   const searchTo = targetSec + 0.25;
   try {
     const { stdout } = await execFileAsync(
@@ -141,7 +186,7 @@ async function findKeyframeAtOrBefore(
 
 /**
  * Ultra-fast clip cutting using FFmpeg stream copy (`-c copy`) when the source is
- * H.264/AAC MP4/MOV and has a nearby keyframe (<= 5s before `startSec`).
+ * H.264/AAC MP4/MOV and has a nearby keyframe (<= 10s before `startSec`).
  * Because the editor preview (`@remotion/player`) and final Remotion export already
  * apply 9:16 `object-fit: cover` + `object-position`, skipping re-encoding cuts
  * reel creation from minutes down to ~0.2-1s per clip while preserving the full
@@ -152,12 +197,13 @@ export async function cutFastSegmentCopy(
   inputVideoPath: string,
   outputClipPath: string,
   startSec: number,
-  endSec: number
+  endSec: number,
+  cachedStreamInfo?: VideoStreamInfo
 ): Promise<FastCutResult> {
-  const compatible = await isMp4StreamCopyCompatible(inputVideoPath);
-  if (compatible) {
+  const streamInfo = cachedStreamInfo ?? (await probeVideoStreamInfo(inputVideoPath));
+  if (streamInfo.isH264AacCopyable) {
     const keyframeSec = await findKeyframeAtOrBefore(inputVideoPath, startSec);
-    if (keyframeSec !== null && startSec - keyframeSec <= 5) {
+    if (keyframeSec !== null && startSec - keyframeSec <= 10) {
       const durationSec = Math.max(1, endSec - keyframeSec);
       try {
         await execFileAsync(
@@ -170,6 +216,10 @@ export async function cutFastSegmentCopy(
             inputVideoPath,
             "-t",
             durationSec.toFixed(3),
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
             "-c",
             "copy",
             "-avoid_negative_ts",
@@ -194,7 +244,15 @@ export async function cutFastSegmentCopy(
     }
   }
 
-  await cutVerticalCenterCrop(inputVideoPath, outputClipPath, startSec, endSec);
+  await cutVerticalCenterCrop(
+    inputVideoPath,
+    outputClipPath,
+    startSec,
+    endSec,
+    0.5,
+    0.5,
+    streamInfo.fps
+  );
   return {
     actualStartSec: startSec,
     actualEndSec: endSec,
@@ -204,8 +262,9 @@ export async function cutFastSegmentCopy(
 
 /**
  * 4. Cuts `[startSec, endSec]` and reframes cleanly into a 9:16 MP4.
- * Crops to 9:16 BEFORE scaling and never upscales smaller sources, which cuts
- * pixel work by ~7-20x on 720p/1080p 16:9 videos compared to scaling first.
+ * Crops to 9:16 BEFORE scaling, drops 60fps inputs to 30fps BEFORE scaling, uses
+ * fast_bilinear scaling, and strips QuickTime telemetry `data` streams so even
+ * heavy 3K/4K 60fps HEVC `.MOV` sources encode several times faster.
  * Supports normalized `cropCenterX` / `cropCenterY` in [0..1] (0.5 = center).
  */
 export async function cutVerticalCenterCrop(
@@ -214,19 +273,22 @@ export async function cutVerticalCenterCrop(
   startSec: number,
   endSec: number,
   cropCenterX = 0.5,
-  cropCenterY = 0.5
+  cropCenterY = 0.5,
+  sourceFps?: number
 ): Promise<void> {
   const durationSec = Math.max(1, endSec - startSec);
   const cx = Math.min(1, Math.max(0, cropCenterX));
   const cy = Math.min(1, Math.max(0, cropCenterY));
   const maxHeight = getMaxClipHeight();
 
-  // Crop exact 9:16 region first (even dimensions for yuv420p), then downscale ONLY if taller than maxHeight
+  // Drop >31fps inputs to 30fps BEFORE scaling to halve pixel work on 60fps sources
+  const shouldDownsampleFps = !sourceFps || sourceFps > 31;
   const cropW = `trunc(min(iw\\,ih*9/16)/2)*2`;
   const cropH = `trunc(min(ih\\,iw*16/9)/2)*2`;
   const vfFilter =
+    (shouldDownsampleFps ? `fps=30,` : ``) +
     `crop=${cropW}:${cropH}:max(0\\,min(iw-ow\\,(iw-ow)*${cx.toFixed(4)})):max(0\\,min(ih-oh\\,(ih-oh)*${cy.toFixed(4)})),` +
-    `scale=-2:min(ih\\,${maxHeight}),` +
+    `scale=-2:min(ih\\,${maxHeight}):flags=fast_bilinear,` +
     `setsar=1`;
 
   await execFileAsync(
@@ -241,6 +303,10 @@ export async function cutVerticalCenterCrop(
       inputVideoPath,
       "-t",
       durationSec.toFixed(3),
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a:0?",
       "-vf",
       vfFilter,
       "-c:v",
@@ -248,9 +314,7 @@ export async function cutVerticalCenterCrop(
       "-preset",
       "ultrafast",
       "-crf",
-      "24",
-      "-r",
-      "30",
+      "25",
       "-pix_fmt",
       "yuv420p",
       "-c:a",
@@ -350,11 +414,48 @@ export async function extractFilmstripThumbnails(
     return fastFiles;
   }
 
-  // Fallback to full decode if the clip has very sparse keyframes
+  // Fallback: fast input-seeking (`-ss` before `-i`) jumps to nearest keyframes
+  // without decoding the entire clip frame-by-frame.
   for (const f of fastFiles) {
     await fs.rm(f, { force: true }).catch(() => undefined);
   }
-  return runExtract(false);
+  const seekedPaths: string[] = [];
+  for (let i = 0; i < safeCount; i++) {
+    const timeSec = Math.max(
+      0,
+      Math.min(safeDuration - 0.05, ((i + 0.5) / safeCount) * safeDuration)
+    );
+    const outPath = path.join(outputDir, `strip-${String(i + 1).padStart(2, "0")}.jpg`);
+    try {
+      await execFileAsync(
+        env.FFMPEG_PATH,
+        [
+          "-y",
+          "-threads",
+          getFfmpegThreads(),
+          "-ss",
+          timeSec.toFixed(3),
+          "-i",
+          inputClipPath,
+          "-frames:v",
+          "1",
+          "-vf",
+          "scale=144:-2:flags=fast_bilinear",
+          "-q:v",
+          "8",
+          outPath,
+        ],
+        {
+          timeout: 30 * 1000,
+          maxBuffer: 1024 * 1024,
+        }
+      );
+      seekedPaths.push(outPath);
+    } catch {
+      // Skip individual timestamp failure safely
+    }
+  }
+  return seekedPaths;
 }
 
 /**
