@@ -254,6 +254,8 @@ const bgRemovalSchema = z.object({
   maskFps: z.number().min(1).max(60).optional(),
   compositedVideoKey: z.string().trim().max(300).optional(),
   compositedVideoUrl: z.string().optional(),
+  transparentVideoKey: z.string().trim().max(300).optional(),
+  transparentVideoUrl: z.string().optional(),
 });
 
 export const editDocSchema = z.object({
@@ -384,10 +386,22 @@ export const applyBgRemovalBodySchema = z.object({
   backgroundAssetId: z.string().trim().max(120).optional(),
   feather: z.number().min(0).max(1).default(0.25),
   keyColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#00FF00"),
-  similarity: z.number().min(0.01).max(1).default(0.32),
-  smoothness: z.number().min(0).max(1).default(0.12),
+  similarity: z.number().min(0.01).max(1).default(0.15),
+  smoothness: z.number().min(0).max(1).default(0.08),
   maskVideoKey: z.string().trim().max(300).optional(),
   maskFps: z.number().min(1).max(60).default(10),
 });
 
 export type ApplyBgRemovalBody = z.infer<typeof applyBgRemovalBodySchema>;
+
+export const exportTransparentWebmBodySchema = z.object({
+  mode: z.enum(["ai-object", "ai-person", "chroma-key"]),
+  feather: z.number().min(0).max(1).default(0.25),
+  keyColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#00FF00"),
+  similarity: z.number().min(0.01).max(1).default(0.15),
+  smoothness: z.number().min(0).max(1).default(0.08),
+  maskVideoKey: z.string().trim().max(300).optional(),
+  maskFps: z.number().min(1).max(60).default(10),
+});
+
+export type ExportTransparentWebmBody = z.infer<typeof exportTransparentWebmBodySchema>;

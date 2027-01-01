@@ -66,14 +66,20 @@ export async function signEditDocMediaUrls(
       }
     : undefined;
 
-  const compositedVideoUrl = editDoc.bgRemoval?.compositedVideoKey
-    ? await createPresignedReadUrl(editDoc.bgRemoval.compositedVideoKey, 3600).catch(() => null)
-    : null;
+  const [compositedVideoUrl, transparentVideoUrl] = await Promise.all([
+    editDoc.bgRemoval?.compositedVideoKey
+      ? createPresignedReadUrl(editDoc.bgRemoval.compositedVideoKey, 3600).catch(() => null)
+      : Promise.resolve(null),
+    editDoc.bgRemoval?.transparentVideoKey
+      ? createPresignedReadUrl(editDoc.bgRemoval.transparentVideoKey, 3600).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   const bgRemoval = editDoc.bgRemoval
     ? {
         ...editDoc.bgRemoval,
         compositedVideoUrl: compositedVideoUrl ?? editDoc.bgRemoval.compositedVideoUrl,
+        transparentVideoUrl: transparentVideoUrl ?? editDoc.bgRemoval.transparentVideoUrl,
         backgroundImageUrl: editDoc.bgRemoval.backgroundAssetId
           ? urlMap.get(editDoc.bgRemoval.backgroundAssetId) ?? editDoc.bgRemoval.backgroundImageUrl
           : editDoc.bgRemoval.backgroundImageUrl,

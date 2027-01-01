@@ -234,14 +234,18 @@ export function AuthForm({
           </label>
         )}
 
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-rc-muted">Email address</span>
+        <div className="block space-y-1.5">
+          <label htmlFor="auth-email" className="text-xs font-medium text-rc-muted">
+            Email address
+          </label>
           <div className="relative">
             <Mail
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rc-muted"
               aria-hidden="true"
             />
             <input
+              id="auth-email"
+              name="email"
               type="email"
               autoComplete="email"
               required
@@ -251,12 +255,14 @@ export function AuthForm({
               className="h-10 w-full rounded-rc-md border border-rc-border bg-rc-bg/80 pl-9 pr-3 text-sm text-rc-text placeholder:text-rc-muted/60 rc-focus-ring"
             />
           </div>
-        </label>
+        </div>
 
         {mode !== "reset" && (
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-rc-muted">Password</span>
+              <label htmlFor="auth-password" className="text-xs font-medium text-rc-muted">
+                Password
+              </label>
               {mode === "signin" && (
                 <button
                   type="button"
@@ -273,6 +279,8 @@ export function AuthForm({
                 aria-hidden="true"
               />
               <input
+                id="auth-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 required
@@ -295,7 +303,7 @@ export function AuthForm({
                 )}
               </button>
             </div>
-          </label>
+          </div>
         )}
 
         {mode === "signup" && (

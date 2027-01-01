@@ -1861,3 +1861,24 @@ export async function disableClipBackgroundRemoval(clipId: string): Promise<ApiC
   );
   return data.clip;
 }
+
+export async function exportTransparentWebm(
+  clipId: string,
+  payload: {
+    mode: "ai-object" | "ai-person" | "chroma-key";
+    feather: number;
+    keyColor: string;
+    similarity: number;
+    smoothness: number;
+    maskVideoKey?: string;
+    maskFps?: number;
+  }
+): Promise<{ clip: ApiClip; downloadUrl: string; fileName: string }> {
+  return apiFetch<{ clip: ApiClip; downloadUrl: string; fileName: string }>(
+    `/api/clips/${encodeURIComponent(clipId)}/export-transparent-webm`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}

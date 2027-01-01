@@ -48,6 +48,8 @@ export async function extractAudioToMp3(
   );
 }
 
+
+
 /**
  * Optional cap on cropped clip height (default 1280 in production to keep
  * Render low-CPU/512MB encoding fast, 1920 locally). Never upscales smaller inputs.
@@ -332,6 +334,8 @@ export async function cutVerticalCenterCrop(
   );
 }
 
+
+
 /**
  * Extracts a single frame JPG thumbnail at `timeSec` from a clip.
  */
@@ -503,6 +507,8 @@ export async function normalizeLoudness(
     }
   );
 }
+
+
 
 /**
  * Synthesizes clean studio-grade royalty-free WAV SFX (whoosh / pop / riser) via FFmpeg.
@@ -697,6 +703,112 @@ export async function compositeBackgroundRemoval(
       "-movflags",
       "+faststart",
       opts.outputVideoPath,
+    ],
+    {
+      timeout: 5 * 60 * 1000,
+      maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+}
+
+export interface TransparentWebmOptions {
+  inputVideoPath: string;
+  outputWebmPath: string;
+  mode: "ai-object" | "ai-person" | "chroma-key";
+  feather: number;
+  keyColor: string;
+  similarity: number;
+  smoothness: number;
+  maskVideoPath?: string;
+  maskFps?: number;
+}
+
+/**
+ * Renders a TRUE transparent alpha-channel WebM (VP9 `yuva420p`) video cutout
+ * with original audio transcoded cleanly to Opus.
+ * Critical: `-auto-alt-ref 0` prevents libvpx from dropping alpha plane frames.
+ */
+export async function renderTransparentWebmCutout(
+  opts: TransparentWebmOptions
+): Promise<void> {
+  const info = await probeVideoStreamInfo(opts.inputVideoPath);
+  const rawW = info.width && info.width >= 16 ? info.width : 720;
+  const rawH = info.height && info.height >= 16 ? info.height : 1280;
+  // Cap at 1280px height for crisp alpha cutouts and safe memory usage on Render free tier
+  const maxH = 1280;
+  const scaleFactor = rawH > maxH ? maxH / rawH : 1;
+  const outW = Math.max(2, Math.floor((rawW * scaleFactor) / 2) * 2);
+  const outH = Math.max(2, Math.floor((rawH * scaleFactor) / 2) * 2);
+
+  const inputs: string[] = ["-i", opts.inputVideoPath];
+  const filterParts: string[] = [];
+
+  if (opts.mode === "chroma-key") {
+    const keyHex = toFfmpegHex(opts.keyColor, "00FF00");
+    const sim = Math.max(0.01, Math.min(1, opts.similarity)).toFixed(3);
+    const blend = Math.max(0.0, Math.min(1, opts.smoothness)).toFixed(3);
+    const [r, g, b] = hexToRgb(opts.keyColor);
+    const despillFilter =
+      g > r + 35 && g > b + 35
+        ? ",despill=type=green"
+        : b > r + 35 && b > g + 35
+          ? ",despill=type=blue"
+          : "";
+    filterParts.push(
+      `[0:v]fps=30,scale=${outW}:${outH}:flags=fast_bilinear,format=rgba,chromakey=${keyHex}:${sim}:${blend}${despillFilter},format=yuva420p[vout]`
+    );
+  } else {
+    if (!opts.maskVideoPath) {
+      throw new Error("Mask video path is required for AI transparent cutout.");
+    }
+    inputs.push("-i", opts.maskVideoPath);
+    const safeMaskFps = Math.max(1, Math.min(60, opts.maskFps ?? 10));
+    const featherSigma = Math.max(0, opts.feather * 8).toFixed(2);
+    const blurPart = Number(featherSigma) >= 0.4 ? `,gblur=sigma=${featherSigma}` : "";
+    filterParts.push(
+      `[0:v]fps=30,scale=${outW}:${outH}:flags=fast_bilinear,format=yuva420p[fg_raw]`
+    );
+    filterParts.push(
+      `[1:v]setpts=N/(${safeMaskFps}*TB),fps=30,scale=${outW}:${outH}:flags=bilinear,format=gray${blurPart}[mask]`
+    );
+    filterParts.push(`[fg_raw][mask]alphamerge,format=yuva420p[vout]`);
+  }
+
+  await execFileAsync(
+    env.FFMPEG_PATH,
+    [
+      "-y",
+      "-threads",
+      getFfmpegThreads(),
+      ...inputs,
+      "-filter_complex",
+      filterParts.join(";"),
+      "-map",
+      "[vout]",
+      "-map",
+      "0:a:0?",
+      "-c:v",
+      "libvpx-vp9",
+      "-pix_fmt",
+      "yuva420p",
+      "-auto-alt-ref",
+      "0",
+      "-b:v",
+      "0",
+      "-crf",
+      "32",
+      "-deadline",
+      "realtime",
+      "-cpu-used",
+      "4",
+      "-row-mt",
+      "1",
+      "-c:a",
+      "libopus",
+      "-b:a",
+      "96k",
+      "-shortest",
+      opts.outputWebmPath,
     ],
     {
       timeout: 5 * 60 * 1000,

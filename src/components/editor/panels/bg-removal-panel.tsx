@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   Box,
   CheckCircle2,
+  Download,
   Eraser,
   Image as ImageIcon,
   Layers,
@@ -17,6 +18,7 @@ import { Button, ProgressBar, Slider, toast } from "@/components/ui";
 import {
   applyClipBackgroundRemoval,
   disableClipBackgroundRemoval,
+  exportTransparentWebm,
   getBgMaskUploadUrl,
   listAssets,
   uploadBlobToPresignedUrl,
@@ -65,8 +67,8 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
   const [blurAmount, setBlurAmount] = React.useState(saved?.blurAmount ?? 18);
   const [feather, setFeather] = React.useState(Math.round((saved?.feather ?? 0.25) * 100));
   const [keyColor, setKeyColor] = React.useState(saved?.keyColor ?? "#00FF00");
-  const [similarity, setSimilarity] = React.useState(Math.round((saved?.similarity ?? 0.32) * 100));
-  const [smoothness, setSmoothness] = React.useState(Math.round((saved?.smoothness ?? 0.12) * 100));
+  const [similarity, setSimilarity] = React.useState(Math.round((saved?.similarity ?? 0.15) * 100));
+  const [smoothness, setSmoothness] = React.useState(Math.round((saved?.smoothness ?? 0.08) * 100));
   const [backgroundAssetId, setBackgroundAssetId] = React.useState<string>(
     saved?.backgroundAssetId ?? ""
   );
@@ -75,6 +77,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
   const [loadingAssets, setLoadingAssets] = React.useState(false);
 
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [isExportingAlpha, setIsExportingAlpha] = React.useState(false);
   const [isDisabling, setIsDisabling] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [progressLabel, setProgressLabel] = React.useState("");
@@ -105,6 +108,58 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
     Boolean(saved?.maskVideoKey) &&
     saved?.mode === mode;
 
+  const ensureMaskUploaded = async (forceResegment: boolean): Promise<{
+    maskVideoKey?: string;
+    maskFps?: number;
+  }> => {
+    if (mode === "chroma-key") {
+      return { maskVideoKey: undefined, maskFps: undefined };
+    }
+    if (hasCachedMaskForMode && !forceResegment && saved?.maskVideoKey) {
+      return { maskVideoKey: saved.maskVideoKey, maskFps: saved.maskFps ?? 10 };
+    }
+    if (!videoUrl) {
+      throw new Error("Wait for the clip video to finish loading.");
+    }
+
+    const result = await generateVideoSegmentationMask({
+      videoUrl,
+      mode,
+      onProgress: (pct, label) => {
+        setProgress(pct);
+        setProgressLabel(label);
+      },
+    });
+
+    if (result.foregroundCoverage < 0.015) {
+      toast.warning(
+        "Low subject detection",
+        mode === "ai-object"
+          ? "DeepLabV3 detected very little foreground. Try AI Person or Chroma Key mode."
+          : "No person detected in frame. Try AI Object / Product mode instead."
+      );
+    }
+
+    setProgress(74);
+    setProgressLabel("Uploading matte mask…");
+
+    const uploadInfo = await getBgMaskUploadUrl(doc.clipId, {
+      contentType: result.mimeType,
+      fileSizeBytes: result.blob.size,
+    });
+
+    await uploadBlobToPresignedUrl({
+      url: uploadInfo.uploadUrl,
+      blob: result.blob,
+      contentType: result.mimeType,
+      onProgress: (upPct) => {
+        setProgress(74 + Math.round(upPct * 0.12));
+      },
+    });
+
+    return { maskVideoKey: uploadInfo.key, maskFps: result.maskFps };
+  };
+
   const handleApply = async (forceResegment = false) => {
     if (!videoUrl) {
       toast.warning("Video not ready", "Wait for the clip video to finish loading.");
@@ -120,50 +175,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
     setProgressLabel("Preparing background removal…");
 
     try {
-      let maskVideoKey: string | undefined =
-        hasCachedMaskForMode && !forceResegment ? saved?.maskVideoKey : undefined;
-      let maskFps: number | undefined =
-        hasCachedMaskForMode && !forceResegment ? saved?.maskFps ?? 10 : undefined;
-
-      if (mode !== "chroma-key" && !maskVideoKey) {
-        const result = await generateVideoSegmentationMask({
-          videoUrl,
-          mode,
-          onProgress: (pct, label) => {
-            setProgress(pct);
-            setProgressLabel(label);
-          },
-        });
-
-        if (result.foregroundCoverage < 0.015) {
-          toast.warning(
-            "Low subject detection",
-            mode === "ai-object"
-              ? "DeepLabV3 detected very little foreground. Try AI Person or Chroma Key mode."
-              : "No person detected in frame. Try AI Object / Product mode instead."
-          );
-        }
-
-        setProgress(74);
-        setProgressLabel("Uploading matte mask…");
-
-        const uploadInfo = await getBgMaskUploadUrl(doc.clipId, {
-          contentType: result.mimeType,
-          fileSizeBytes: result.blob.size,
-        });
-
-        await uploadBlobToPresignedUrl({
-          url: uploadInfo.uploadUrl,
-          blob: result.blob,
-          contentType: result.mimeType,
-          onProgress: (upPct) => {
-            setProgress(74 + Math.round(upPct * 0.12));
-          },
-        });
-
-        maskVideoKey = uploadInfo.key;
-        maskFps = result.maskFps;
-      }
+      const { maskVideoKey, maskFps } = await ensureMaskUploaded(forceResegment);
 
       setProgress(88);
       setProgressLabel("Compositing background with FFmpeg…");
@@ -202,6 +214,63 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       );
     } finally {
       setIsProcessing(false);
+      setProgress(0);
+      setProgressLabel("");
+    }
+  };
+
+  const handleExportTransparentWebm = async () => {
+    if (!videoUrl) {
+      toast.warning("Video not ready", "Wait for the clip video to finish loading.");
+      return;
+    }
+
+    setIsExportingAlpha(true);
+    setProgress(4);
+    setProgressLabel("Preparing transparent WebM (VP9 Alpha)…");
+
+    try {
+      const { maskVideoKey, maskFps } = await ensureMaskUploaded(false);
+
+      setProgress(88);
+      setProgressLabel("Rendering true alpha WebM (yuva420p)…");
+
+      const res = await exportTransparentWebm(doc.clipId, {
+        mode,
+        feather: Number((feather / 100).toFixed(2)),
+        keyColor,
+        similarity: Number((similarity / 100).toFixed(2)),
+        smoothness: Number((smoothness / 100).toFixed(2)),
+        maskVideoKey,
+        maskFps,
+      });
+
+      mutateDoc((draft) => ({
+        ...draft,
+        bgRemoval: res.clip.editDoc.bgRemoval,
+      }));
+      onClipUpdated(res.clip);
+
+      const anchor = document.createElement("a");
+      anchor.href = res.downloadUrl;
+      anchor.download = res.fileName;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+
+      toast.success(
+        "Transparent WebM ready",
+        "Downloaded real alpha-channel (yuva420p) WebM video."
+      );
+    } catch (err) {
+      toast.error(
+        "Transparent export failed",
+        err instanceof Error ? err.message : "Could not render transparent WebM."
+      );
+    } finally {
+      setIsExportingAlpha(false);
       setProgress(0);
       setProgressLabel("");
     }
@@ -324,7 +393,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
             { id: "blur" as const, label: "Blur" },
             { id: "gradient" as const, label: "Gradient" },
             { id: "image" as const, label: "Image" },
-            { id: "transparent" as const, label: "Dark Matte" },
+            { id: "transparent" as const, label: "Transparent" },
           ].map((opt) => (
             <button
               key={opt.id}
@@ -341,6 +410,13 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
             </button>
           ))}
         </div>
+
+        {/* Transparent Mode Explanation */}
+        {replaceType === "transparent" && (
+          <div className="rounded-xl border border-rc-accent-start/30 bg-rc-accent-start/8 p-3 text-[11px] leading-relaxed text-rc-muted">
+            Standard MP4 cannot hold alpha transparency (uses dark <code className="text-rc-text">#0B0B0F</code> matte in preview/MP4). Click <strong className="text-rc-text">Download Transparent WebM</strong> below for a real <code className="text-rc-text">yuva420p</code> alpha-channel cutout!
+          </div>
+        )}
 
         {/* Solid Color Picker */}
         {replaceType === "solid" && (
@@ -535,7 +611,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       </div>
 
       {/* Progress */}
-      {isProcessing && (
+      {(isProcessing || isExportingAlpha) && (
         <ProgressBar value={progress} label={progressLabel} showValue size="sm" />
       )}
 
@@ -546,6 +622,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
           variant="primary"
           fullWidth
           isLoading={isProcessing}
+          disabled={isExportingAlpha}
           loadingText="Processing…"
           leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => void handleApply(false)}
@@ -553,12 +630,25 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
           {hasCachedMaskForMode ? "Update Background (Fast)" : "Remove Background"}
         </Button>
 
+        <Button
+          size="sm"
+          variant="secondary"
+          fullWidth
+          isLoading={isExportingAlpha}
+          disabled={isProcessing}
+          loadingText="Exporting WebM…"
+          leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+          onClick={() => void handleExportTransparentWebm()}
+        >
+          Download Transparent WebM (Alpha)
+        </Button>
+
         {hasCachedMaskForMode && (
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
             fullWidth
-            disabled={isProcessing}
+            disabled={isProcessing || isExportingAlpha}
             leftIcon={<Eraser className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => void handleApply(true)}
           >

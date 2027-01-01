@@ -233,6 +233,8 @@ export interface BgRemovalConfig {
   maskFps?: number;
   compositedVideoKey?: string;
   compositedVideoUrl?: string;
+  transparentVideoKey?: string;
+  transparentVideoUrl?: string;
 }
 
 export interface EditDoc {

@@ -253,6 +253,10 @@ export interface BgRemovalConfig {
   compositedVideoKey?: string;
   /** Freshly signed URL attached by server asset-signer (used by preview & export) */
   compositedVideoUrl?: string;
+  /** R2/Supabase key of true transparent WebM (VP9 yuva420p alpha) */
+  transparentVideoKey?: string;
+  /** Freshly signed download URL for transparent WebM */
+  transparentVideoUrl?: string;
 }
 
 /**

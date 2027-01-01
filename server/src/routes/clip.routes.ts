@@ -13,6 +13,7 @@ import {
   clipIdParamsSchema,
   detectCutsBodySchema,
   editDocSchema,
+  exportTransparentWebmBodySchema,
   generateMetadataBodySchema,
   hookAnalysisBodySchema,
   listClipsQuerySchema,
@@ -24,6 +25,7 @@ import {
   type ApplyBgRemovalBody,
   type AutoBrollBody,
   type DetectCutsBody,
+  type ExportTransparentWebmBody,
   type GenerateMetadataBody,
   type HookAnalysisBody,
   type SaveCoverBody,
@@ -55,6 +57,7 @@ import {
   extractFilmstripThumbnails,
   cutVerticalCenterCrop,
   extractThumbnailJpg,
+  renderTransparentWebmCutout,
 } from "../worker/ffmpeg.js";
 import { Asset } from "../models/Asset.js";
 import { Clip } from "../models/Clip.js";
@@ -1188,5 +1191,124 @@ clipRouter.delete(
 
     const signedClip = await attachSignedClipUrls(clip.toObject());
     res.json({ clip: signedClip });
+  })
+);
+
+/**
+ * POST /api/clips/:clipId/export-transparent-webm
+ * Renders a TRUE transparent alpha-channel WebM (VP9 `yuva420p`) cutout and returns
+ * a freshly signed download URL so creators can import it into Premiere, CapCut, DaVinci,
+ * After Effects, or websites with genuine transparency.
+ */
+clipRouter.post(
+  "/:clipId/export-transparent-webm",
+  validate({ params: clipIdParamsSchema, body: exportTransparentWebmBodySchema }),
+  asyncHandler(async (req, res) => {
+    const authUser = req.authUser!;
+    const body = req.body as ExportTransparentWebmBody;
+
+    const clip = await Clip.findOne({
+      _id: req.params.clipId,
+      userId: authUser.userId,
+    });
+    if (!clip) {
+      throw new AppError(404, "CLIP_NOT_FOUND", "Clip not found");
+    }
+    if (!clip.videoKey) {
+      throw new AppError(400, "NO_VIDEO_ASSET", "Clip has no source video file.");
+    }
+
+    const userPrefix = `clips/${authUser.userId.toString()}/${clip.projectId.toString()}/${clip._id.toString()}/`;
+    const activeMaskKey = body.maskVideoKey ?? clip.editDoc.bgRemoval?.maskVideoKey;
+    if (body.mode !== "chroma-key" && (!activeMaskKey || !activeMaskKey.startsWith(userPrefix))) {
+      throw new AppError(
+        400,
+        "MASK_REQUIRED",
+        "A valid segmentation mask video must be uploaded for AI transparent export."
+      );
+    }
+
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `rc-alpha-${clip._id.toString()}-`));
+    const srcVideoPath = path.join(tempDir, "source.mp4");
+    const maskExt = activeMaskKey?.endsWith(".mp4") ? "mp4" : "webm";
+    const maskVideoPath = path.join(tempDir, `mask.${maskExt}`);
+    const outWebmPath = path.join(tempDir, "transparent.webm");
+
+    const previousTransparentKey = clip.editDoc.bgRemoval?.transparentVideoKey;
+    const newTransparentKey = `${userPrefix}bg-transparent-${Date.now()}.webm`;
+
+    try {
+      const downloads: Array<Promise<void>> = [
+        downloadR2ObjectToFile(clip.videoKey, srcVideoPath),
+      ];
+      if (body.mode !== "chroma-key" && activeMaskKey) {
+        downloads.push(downloadR2ObjectToFile(activeMaskKey, maskVideoPath));
+      }
+      await Promise.all(downloads);
+
+      await renderTransparentWebmCutout({
+        inputVideoPath: srcVideoPath,
+        outputWebmPath: outWebmPath,
+        mode: body.mode,
+        feather: body.feather,
+        keyColor: body.keyColor,
+        similarity: body.similarity,
+        smoothness: body.smoothness,
+        maskVideoPath: body.mode !== "chroma-key" ? maskVideoPath : undefined,
+        maskFps: body.maskFps,
+      });
+
+      await uploadFileToR2(outWebmPath, newTransparentKey, "video/webm");
+
+      const nextMaskKeys = new Set(clip.maskKeys ?? []);
+      nextMaskKeys.add(newTransparentKey);
+      if (activeMaskKey && body.mode !== "chroma-key") nextMaskKeys.add(activeMaskKey);
+      if (previousTransparentKey && previousTransparentKey !== newTransparentKey) {
+        nextMaskKeys.delete(previousTransparentKey);
+      }
+
+      const prevBg = clip.editDoc.bgRemoval;
+      clip.maskKeys = Array.from(nextMaskKeys);
+      clip.editDoc = {
+        ...clip.editDoc,
+        bgRemoval: {
+          enabled: prevBg?.enabled ?? false,
+          mode: body.mode,
+          replaceType: prevBg?.replaceType ?? "transparent",
+          solidColor: prevBg?.solidColor ?? "#FFFFFF",
+          gradientFrom: prevBg?.gradientFrom ?? "#0F172A",
+          gradientTo: prevBg?.gradientTo ?? "#312E81",
+          blurAmount: prevBg?.blurAmount ?? 18,
+          backgroundAssetId: prevBg?.backgroundAssetId,
+          feather: body.feather,
+          keyColor: body.keyColor,
+          similarity: body.similarity,
+          smoothness: body.smoothness,
+          maskVideoKey: body.mode !== "chroma-key" ? activeMaskKey : prevBg?.maskVideoKey,
+          maskFps: body.mode !== "chroma-key" ? body.maskFps : prevBg?.maskFps,
+          compositedVideoKey: prevBg?.compositedVideoKey,
+          transparentVideoKey: newTransparentKey,
+        },
+      };
+      clip.markModified("editDoc");
+      await clip.save();
+
+      if (previousTransparentKey && previousTransparentKey !== newTransparentKey) {
+        await deleteR2Object(previousTransparentKey).catch(() => undefined);
+      }
+
+      const downloadUrl = await createPresignedReadUrl(newTransparentKey, 3600);
+      const safeTitle =
+        clip.title.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "reel";
+      const signedClip = await attachSignedClipUrls(clip.toObject());
+
+      res.json({
+        clip: signedClip,
+        downloadUrl,
+        fileName: `${safeTitle}-transparent.webm`,
+      });
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+    }
   })
 );
