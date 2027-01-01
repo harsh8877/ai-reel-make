@@ -718,6 +718,35 @@ export async function deleteAsset(assetId: string): Promise<void> {
   );
 }
 
+export interface ApiBuiltinMusicTrack {
+  id: string;
+  assetId: string;
+  name: string;
+  mood: string;
+  bpm: number;
+  durationSec: number;
+  description: string;
+  accentColor: string;
+  url: string | null;
+}
+
+export async function listBuiltinMusic(): Promise<ApiBuiltinMusicTrack[]> {
+  const data = await apiFetch<{ tracks: ApiBuiltinMusicTrack[] }>(
+    "/api/assets/builtin-music"
+  );
+  return data.tracks;
+}
+
+export async function prepareBuiltinMusic(
+  trackId: string
+): Promise<ApiBuiltinMusicTrack & { url: string }> {
+  const data = await apiFetch<{ track: ApiBuiltinMusicTrack & { url: string } }>(
+    `/api/assets/builtin-music/${encodeURIComponent(trackId)}/prepare`,
+    { method: "POST" }
+  );
+  return data.track;
+}
+
 /* -------------------------------------------------------------------------- */
 /* User Favourites (Subtitles, Colour Grades, Effects)                        */
 /* -------------------------------------------------------------------------- */

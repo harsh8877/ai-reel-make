@@ -14,6 +14,11 @@ import { validate } from "../middleware/validate.js";
 import { uploadRateLimiter } from "../middleware/rate-limit.js";
 import { objectIdSchema } from "../schemas/project.schema.js";
 import { Asset } from "../models/Asset.js";
+import {
+  ensureBuiltinMusicUrl,
+  getBuiltinMusicMeta,
+  listBuiltinMusicCatalog,
+} from "../services/builtin-music.js";
 
 export const assetRouter = Router();
 assetRouter.use(requireAuth);
@@ -184,6 +189,39 @@ assetRouter.get(
     );
 
     res.json({ assets: signed });
+  })
+);
+
+/**
+ * GET /api/assets/builtin-music
+ * Lists curated royalty-free built-in music tracks available without uploading.
+ */
+assetRouter.get(
+  "/builtin-music",
+  asyncHandler(async (_req, res) => {
+    const tracks = await listBuiltinMusicCatalog();
+    res.json({ tracks });
+  })
+);
+
+/**
+ * POST /api/assets/builtin-music/:trackId/prepare
+ * Ensures a built-in music track is cached in R2 and returns a fresh signed read URL.
+ */
+assetRouter.post(
+  "/builtin-music/:trackId/prepare",
+  validate({
+    params: z.object({
+      trackId: z.string().trim().min(1).max(64),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { trackId } = req.params as { trackId: string };
+    if (!getBuiltinMusicMeta(trackId)) {
+      throw new AppError(404, "TRACK_NOT_FOUND", "Built-in music track not found.");
+    }
+    const { meta, url } = await ensureBuiltinMusicUrl(trackId);
+    res.json({ track: { ...meta, url } });
   })
 );
 

@@ -441,6 +441,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           <Sequence key={track.id} from={track.from} durationInFrames={trackDuration}>
             <Audio
               src={track.url}
+              loop={track.assetId.startsWith("builtin-music:")}
               volume={(localFrame) => {
                 const absFrame = track.from + localFrame;
                 const fadeIn =

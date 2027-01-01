@@ -7,6 +7,8 @@ import {
   Loader2,
   Mic,
   Music,
+  Pause,
+  Play,
   Plus,
   Sparkles,
   Trash2,
@@ -23,8 +25,11 @@ import {
   generateClipAutoBroll,
   generateClipSmartSfx,
   listAssets,
+  listBuiltinMusic,
+  prepareBuiltinMusic,
   uploadFileToPresignedUrl,
   type ApiAsset,
+  type ApiBuiltinMusicTrack,
 } from "@/lib/api";
 import { detectAudioBeats, generateBpmBeatFrames } from "@/lib/beat-detect";
 import { formatFileSize } from "@/lib/format";
@@ -57,6 +62,11 @@ export function MediaPanel() {
   const [kindFilter, setKindFilter] = React.useState<AssetKind>("music");
   const [assets, setAssets] = React.useState<ApiAsset[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [builtinTracks, setBuiltinTracks] = React.useState<ApiBuiltinMusicTrack[]>([]);
+  const [builtinLoading, setBuiltinLoading] = React.useState(true);
+  const [builtinMood, setBuiltinMood] = React.useState<string>("All");
+  const [preparingTrackId, setPreparingTrackId] = React.useState<string | null>(null);
+  const [playingTrackId, setPlayingTrackId] = React.useState<string | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [uploadPct, setUploadPct] = React.useState(0);
   const [brollLoading, setBrollLoading] = React.useState(false);
@@ -71,6 +81,16 @@ export function MediaPanel() {
   const [voCustomScript, setVoCustomScript] = React.useState("");
 
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const previewAudioRef = React.useRef<HTMLAudioElement | null>(null);
+
+  const stopPreview = React.useCallback(() => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.src = "";
+      previewAudioRef.current = null;
+    }
+    setPlayingTrackId(null);
+  }, []);
 
   const loadAssets = React.useCallback(async () => {
     setLoading(true);
@@ -84,9 +104,36 @@ export function MediaPanel() {
     }
   }, []);
 
+  const loadBuiltinMusic = React.useCallback(async () => {
+    setBuiltinLoading(true);
+    try {
+      const tracks = await listBuiltinMusic();
+      setBuiltinTracks(tracks);
+    } catch {
+      // Non-fatal: keep uploaded music functional even if catalog fetch fails
+    } finally {
+      setBuiltinLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     void loadAssets();
-  }, [loadAssets]);
+    void loadBuiltinMusic();
+  }, [loadAssets, loadBuiltinMusic]);
+
+  React.useEffect(() => {
+    if (kindFilter !== "music") stopPreview();
+  }, [kindFilter, stopPreview]);
+
+  React.useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current.src = "";
+        previewAudioRef.current = null;
+      }
+    };
+  }, []);
 
   if (!doc) return null;
 
@@ -186,6 +233,81 @@ export function MediaPanel() {
       toast.error("Delete failed", err instanceof Error ? err.message : undefined);
     }
   };
+
+  const resolveBuiltinUrl = async (track: ApiBuiltinMusicTrack): Promise<string> => {
+    if (track.url) return track.url;
+    setPreparingTrackId(track.id);
+    try {
+      const prepared = await prepareBuiltinMusic(track.id);
+      setBuiltinTracks((prev) =>
+        prev.map((t) => (t.id === track.id ? { ...t, url: prepared.url } : t))
+      );
+      return prepared.url;
+    } finally {
+      setPreparingTrackId((cur) => (cur === track.id ? null : cur));
+    }
+  };
+
+  const handleTogglePreviewBuiltin = async (track: ApiBuiltinMusicTrack) => {
+    if (playingTrackId === track.id) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    try {
+      const url = await resolveBuiltinUrl(track);
+      const audio = new Audio(url);
+      audio.loop = true;
+      audio.volume = 0.5;
+      previewAudioRef.current = audio;
+      setPlayingTrackId(track.id);
+      await audio.play();
+    } catch (err) {
+      stopPreview();
+      toast.error(
+        "Could not preview track",
+        err instanceof Error ? err.message : undefined
+      );
+    }
+  };
+
+  const handleAddBuiltinMusic = async (track: ApiBuiltinMusicTrack) => {
+    try {
+      const url = await resolveBuiltinUrl(track);
+      addAudioTrack({
+        id: `aud-builtin-${track.id}-${Date.now()}`,
+        assetId: track.assetId,
+        kind: "music",
+        name: track.name,
+        url,
+        from: 0,
+        to: totalFrames,
+        volume: 0.35,
+        fadeInFrames: 15,
+        fadeOutFrames: 24,
+        autoDuck: true,
+        duckLevel: 0.28,
+      });
+      toast({
+        title: "Music track added",
+        description: `${track.name} added with auto-ducking & seamless loop.`,
+      });
+    } catch (err) {
+      toast.error(
+        "Could not add music track",
+        err instanceof Error ? err.message : undefined
+      );
+    }
+  };
+
+  const builtinMoods = [
+    "All",
+    ...Array.from(new Set(builtinTracks.map((t) => t.mood))),
+  ];
+  const visibleBuiltinTracks =
+    builtinMood === "All"
+      ? builtinTracks
+      : builtinTracks.filter((t) => t.mood === builtinMood);
 
   const handleAutoBroll = async () => {
     setBrollLoading(true);
@@ -634,6 +756,108 @@ export function MediaPanel() {
                 </button>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Built-in Royalty-Free Music Library (always available without uploading) */}
+        {kindFilter === "music" && (
+          <div className="space-y-2.5 border-t border-rc-border/70 pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                <Music className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
+                Built-in Library
+              </span>
+              <span className="rounded-full bg-rc-success/12 px-2 py-0.5 text-[9.5px] font-medium text-rc-success">
+                Free · No upload
+              </span>
+            </div>
+
+            {builtinTracks.length > 0 && (
+              <div className="flex gap-1 overflow-x-auto pb-1">
+                {builtinMoods.map((mood) => {
+                  const active = builtinMood === mood;
+                  return (
+                    <button
+                      key={mood}
+                      type="button"
+                      onClick={() => setBuiltinMood(mood)}
+                      className={cn(
+                        "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors rc-focus-ring",
+                        active
+                          ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                          : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+                      )}
+                    >
+                      {mood}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {builtinLoading ? (
+              <div className="flex items-center justify-center gap-2 py-4 text-xs text-rc-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
+                Loading built-in tracks…
+              </div>
+            ) : visibleBuiltinTracks.length === 0 ? (
+              <div className="rounded-rc-md border border-dashed border-rc-border p-3 text-center text-[11px] text-rc-muted">
+                Built-in tracks are currently unavailable.
+              </div>
+            ) : (
+              <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+                {visibleBuiltinTracks.map((track) => {
+                  const isPlaying = playingTrackId === track.id;
+                  const isPreparing = preparingTrackId === track.id;
+                  return (
+                    <div
+                      key={track.id}
+                      className={cn(
+                        "flex items-center gap-2 rounded-[10px] border p-2 transition-colors",
+                        isPlaying
+                          ? "border-rc-accent-start/60 bg-rc-accent-start/10"
+                          : "border-rc-border bg-rc-bg/70 hover:border-white/15"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        disabled={isPreparing}
+                        aria-label={isPlaying ? `Pause ${track.name}` : `Preview ${track.name}`}
+                        onClick={() => void handleTogglePreviewBuiltin(track)}
+                        style={{ borderColor: `${track.accentColor}55`, backgroundColor: `${track.accentColor}1A` }}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border text-white transition-transform hover:scale-105 disabled:opacity-60 rc-focus-ring"
+                      >
+                        {isPreparing ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : isPlaying ? (
+                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 translate-x-[1px]" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-rc-text">{track.name}</p>
+                        <p className="truncate font-mono text-[10px] text-rc-muted">
+                          {track.mood} · {track.bpm} BPM · {Math.round(track.durationSec)}s
+                        </p>
+                      </div>
+
+                      <Button
+                        size="icon"
+                        variant="primary"
+                        disabled={isPreparing}
+                        aria-label={`Add ${track.name} to timeline`}
+                        onClick={() => void handleAddBuiltinMusic(track)}
+                        className="h-7 w-7 shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

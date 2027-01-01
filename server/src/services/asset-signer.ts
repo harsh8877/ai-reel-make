@@ -1,5 +1,11 @@
+import mongoose from "mongoose";
 import { createPresignedReadUrl } from "../config/r2.js";
 import { Asset } from "../models/Asset.js";
+import {
+  ensureBuiltinMusicUrl,
+  extractBuiltinTrackId,
+  isBuiltinMusicAssetId,
+} from "./builtin-music.js";
 import type { EditDoc } from "../types/edit-doc.js";
 
 /**
@@ -22,7 +28,7 @@ export async function signEditDocMediaUrls(
     })
   );
 
-  const assetIds = Array.from(
+  const allIds = Array.from(
     new Set([
       ...(editDoc.audioTracks ?? []).map((t) => t.assetId),
       ...(editDoc.imageOverlays ?? []).map((i) => i.assetId),
@@ -31,7 +37,22 @@ export async function signEditDocMediaUrls(
     ])
   ).filter(Boolean);
 
+  const builtinMusicIds = allIds.filter((id) => isBuiltinMusicAssetId(id));
+  const assetIds = allIds.filter(
+    (id) => !isBuiltinMusicAssetId(id) && mongoose.Types.ObjectId.isValid(id)
+  );
+
   const urlMap = new Map<string, string>();
+  if (builtinMusicIds.length > 0) {
+    await Promise.all(
+      builtinMusicIds.map(async (assetId) => {
+        const trackId = extractBuiltinTrackId(assetId);
+        const prepared = await ensureBuiltinMusicUrl(trackId).catch(() => null);
+        if (prepared?.url) urlMap.set(assetId, prepared.url);
+      })
+    );
+  }
+
   if (assetIds.length > 0) {
     const assets = await Asset.find({
       _id: { $in: assetIds },
