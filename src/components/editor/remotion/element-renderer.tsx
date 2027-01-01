@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Img } from "remotion";
+import { Img, OffthreadVideo } from "remotion";
 import type { ElementOverlayItem } from "@/types/edit-doc";
 
 interface ElementVisualProps {
@@ -40,15 +40,25 @@ export function ElementVisual({
 }: ElementVisualProps) {
   const t = frame / Math.max(1, fps);
 
-  // Uploaded photo
-  if (presetId === "photo-upload" && url) {
+  // Uploaded photo / shape / graphic image asset
+  if (
+    (presetId === "photo-upload" ||
+      presetId === "shape-upload" ||
+      presetId === "graphic-upload") &&
+    url
+  ) {
+    const isGraphicOrShape = presetId !== "photo-upload";
     if (isPreview) {
       return (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
-          alt={label ?? "Uploaded photo"}
-          className="h-full w-full rounded-xl object-cover"
+          alt={label ?? "Uploaded asset"}
+          className={
+            isGraphicOrShape
+              ? "h-full w-full object-contain"
+              : "h-full w-full rounded-xl object-cover"
+          }
         />
       );
     }
@@ -59,8 +69,34 @@ export function ElementVisual({
           width: "100%",
           height: "auto",
           display: "block",
-          borderRadius: 20,
-          boxShadow: "0 18px 48px rgba(0,0,0,0.4)",
+          borderRadius: isGraphicOrShape ? 0 : 20,
+          boxShadow: isGraphicOrShape ? undefined : "0 18px 48px rgba(0,0,0,0.4)",
+        }}
+      />
+    );
+  }
+
+  // Uploaded video overlay / clip asset
+  if (presetId === "video-upload" && url) {
+    if (isPreview) {
+      return (
+        <video
+          src={url}
+          muted
+          playsInline
+          preload="metadata"
+          className="h-full w-full rounded-lg object-cover"
+        />
+      );
+    }
+    return (
+      <OffthreadVideo
+        src={url}
+        muted
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
         }}
       />
     );
@@ -710,57 +746,30 @@ export function ElementCanvasLayer({
   frame: number;
   fps: number;
 }) {
-  return (
-    <>
-      {elements.map((el) => {
-        if (frame < el.from || frame > el.to) return null;
-        const local = frame - el.from;
-        const dur = Math.max(1, el.to - el.from);
-        const fadeIn = el.fadeInFrames > 0 ? Math.min(1, local / el.fadeInFrames) : 1;
-        const fadeOut = el.fadeOutFrames > 0 ? Math.min(1, (dur - local) / el.fadeOutFrames) : 1;
-        const opacity = Math.max(0, Math.min(1, el.opacity * fadeIn * fadeOut));
+  // Ordered layer stack: index 0 (Layer 1) renders on top, index 1 behind it, index 2 behind index 1, etc.
+  const renderItems = (
+    items: Array<{ el: ElementOverlayItem; index: number }>,
+    isVideo: boolean
+  ) =>
+    items.map(({ el, index }) => {
+      if (frame < el.from || frame > el.to) return null;
+      const local = frame - el.from;
+      const dur = Math.max(1, el.to - el.from);
+      const fadeIn = el.fadeInFrames > 0 ? Math.min(1, local / el.fadeInFrames) : 1;
+      const fadeOut = el.fadeOutFrames > 0 ? Math.min(1, (dur - local) / el.fadeOutFrames) : 1;
+      const opacity = Math.max(0, Math.min(1, el.opacity * fadeIn * fadeOut));
+      const stackZ = Math.max(1, 1000 - index);
 
-        // Full-frame animated video overlays cover the entire 9:16 canvas
-        if (el.kind === "video") {
-          return (
-            <div
-              key={el.id}
-              style={{
-                position: "absolute",
-                inset: 0,
-                opacity,
-                mixBlendMode: el.blendMode ?? "screen",
-                zIndex: el.blendMode === "normal" ? 12 : 34,
-                pointerEvents: "none",
-              }}
-            >
-              <ElementVisual
-                presetId={el.presetId}
-                color={el.color}
-                accentColor={el.accentColor}
-                strokeWidth={el.strokeWidth}
-                label={el.label}
-                url={el.url}
-                frame={frame}
-                fps={fps}
-              />
-            </div>
-          );
-        }
-
-        const zIndex = el.kind === "photo" ? 28 : 37;
+      if (isVideo) {
         return (
           <div
             key={el.id}
             style={{
               position: "absolute",
-              left: `${(el.x * 100).toFixed(2)}%`,
-              top: `${(el.y * 100).toFixed(2)}%`,
-              width: `${(el.scale * 100).toFixed(2)}%`,
-              transform: `translate(-50%, -50%) rotate(${el.rotation}deg)`,
+              inset: 0,
               opacity,
-              mixBlendMode: el.blendMode ?? "normal",
-              zIndex,
+              mixBlendMode: el.blendMode ?? "screen",
+              zIndex: stackZ,
               pointerEvents: "none",
             }}
           >
@@ -776,7 +785,77 @@ export function ElementCanvasLayer({
             />
           </div>
         );
-      })}
+      }
+
+      return (
+        <div
+          key={el.id}
+          style={{
+            position: "absolute",
+            left: `${(el.x * 100).toFixed(2)}%`,
+            top: `${(el.y * 100).toFixed(2)}%`,
+            width: `${(el.scale * 100).toFixed(2)}%`,
+            transform: `translate(-50%, -50%) rotate(${el.rotation}deg)`,
+            opacity,
+            mixBlendMode: el.blendMode ?? "normal",
+            zIndex: stackZ,
+            pointerEvents: "none",
+          }}
+        >
+          <ElementVisual
+            presetId={el.presetId}
+            color={el.color}
+            accentColor={el.accentColor}
+            strokeWidth={el.strokeWidth}
+            label={el.label}
+            url={el.url}
+            frame={frame}
+            fps={fps}
+          />
+        </div>
+      );
+    });
+
+  const indexed = elements.map((el, index) => ({ el, index }));
+  const behindVideos = indexed.filter(
+    ({ el }) =>
+      el.kind === "video" &&
+      (el.layer === "behind" || (el.layer === undefined && (el.blendMode ?? "screen") === "normal"))
+  );
+  const frontVideos = indexed.filter(
+    ({ el }) =>
+      el.kind === "video" &&
+      !(el.layer === "behind" || (el.layer === undefined && (el.blendMode ?? "screen") === "normal"))
+  );
+  const behindObjects = indexed.filter(
+    ({ el }) => el.kind !== "video" && (el.layer ?? (el.kind === "photo" ? "behind" : "front")) === "behind"
+  );
+  const frontObjects = indexed.filter(
+    ({ el }) => el.kind !== "video" && (el.layer ?? (el.kind === "photo" ? "behind" : "front")) === "front"
+  );
+
+  return (
+    <>
+      {behindVideos.length > 0 && (
+        <div style={{ position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none" }}>
+          {renderItems(behindVideos, true)}
+        </div>
+      )}
+      {behindObjects.length > 0 && (
+        <div style={{ position: "absolute", inset: 0, zIndex: 28, pointerEvents: "none" }}>
+          {renderItems(behindObjects, false)}
+        </div>
+      )}
+      {frontVideos.length > 0 && (
+        <div style={{ position: "absolute", inset: 0, zIndex: 34, pointerEvents: "none" }}>
+          {renderItems(frontVideos, true)}
+        </div>
+      )}
+      {frontObjects.length > 0 && (
+        <div style={{ position: "absolute", inset: 0, zIndex: 37, pointerEvents: "none" }}>
+          {renderItems(frontObjects, false)}
+        </div>
+      )}
     </>
   );
 }

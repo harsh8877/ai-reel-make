@@ -1,6 +1,6 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
 
-export const ASSET_KINDS = ["music", "sfx", "image"] as const;
+export const ASSET_KINDS = ["music", "sfx", "image", "video"] as const;
 
 const assetSchema = new Schema(
   {

@@ -669,7 +669,7 @@ export async function uploadSegmentationMask(
 export interface ApiAsset {
   _id: string;
   userId: string;
-  kind: "music" | "sfx" | "image";
+  kind: "music" | "sfx" | "image" | "video";
   name: string;
   fileName: string;
   mimeType: string;
@@ -682,7 +682,7 @@ export interface ApiAsset {
 }
 
 export async function createAsset(input: {
-  kind: "music" | "sfx" | "image";
+  kind: "music" | "sfx" | "image" | "video";
   name?: string;
   fileName: string;
   mimeType: string;
@@ -704,7 +704,7 @@ export async function confirmAssetUpload(assetId: string): Promise<ApiAsset> {
 }
 
 export async function listAssets(
-  kind?: "music" | "sfx" | "image"
+  kind?: "music" | "sfx" | "image" | "video"
 ): Promise<ApiAsset[]> {
   const query = kind ? `?kind=${encodeURIComponent(kind)}` : "";
   const data = await apiFetch<{ assets: ApiAsset[] }>(`/api/assets${query}`);

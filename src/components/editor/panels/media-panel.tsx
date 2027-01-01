@@ -37,7 +37,7 @@ import {
 import { detectAudioBeats, generateBpmBeatFrames } from "@/lib/beat-detect";
 import { formatFileSize } from "@/lib/format";
 import { useEditDocStore } from "@/stores/edit-doc-store";
-import type { AssetKind, KenBurnsMotion, LoudnessTargetLufs } from "@/types/edit-doc";
+import type { KenBurnsMotion, LoudnessTargetLufs } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
 
 const LUFS_PRESETS: Array<{ value: LoudnessTargetLufs; label: string; hint: string }> = [
@@ -62,7 +62,7 @@ export function MediaPanel() {
   const removeImageOverlay = useEditDocStore((s) => s.removeImageOverlay);
   const updateAudioMix = useEditDocStore((s) => s.updateAudioMix);
 
-  const [kindFilter, setKindFilter] = React.useState<AssetKind>("music");
+  const [kindFilter, setKindFilter] = React.useState<"music" | "sfx" | "image">("music");
   const [assets, setAssets] = React.useState<ApiAsset[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [builtinTracks, setBuiltinTracks] = React.useState<ApiBuiltinMusicTrack[]>([]);
@@ -223,7 +223,7 @@ export function MediaPanel() {
         fadeOutFrames: 8,
       });
       toast({ title: "Image added to timeline", description: asset.name });
-    } else {
+    } else if (asset.kind === "music" || asset.kind === "sfx") {
       const isMusic = asset.kind === "music";
       addAudioTrack({
         id: `aud-${asset._id}-${Date.now()}`,

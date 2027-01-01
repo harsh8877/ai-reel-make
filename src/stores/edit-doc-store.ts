@@ -195,6 +195,7 @@ interface EditDocStoreState {
   addElement: (element: ElementOverlayItem) => void;
   updateElement: (id: string, patch: Partial<ElementOverlayItem>) => void;
   removeElement: (id: string) => void;
+  moveElementLayer: (id: string, direction: "up" | "down") => void;
   updateAudioMix: (patch: Partial<AudioMixConfig>) => void;
   updateCover: (patch: Partial<CoverConfig>) => void;
   updateWord: (index: number, patch: Partial<WordCue>) => void;
@@ -489,6 +490,20 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
       ...draft,
       elements: (draft.elements ?? []).filter((el) => el.id !== id),
     }));
+  },
+
+  moveElementLayer: (id, direction) => {
+    get().mutateDoc((draft) => {
+      const list = [...(draft.elements ?? [])];
+      const idx = list.findIndex((el) => el.id === id);
+      if (idx === -1) return draft;
+      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= list.length) return draft;
+      const [moved] = list.splice(idx, 1);
+      if (!moved) return draft;
+      list.splice(targetIdx, 0, moved);
+      return { ...draft, elements: list };
+    });
   },
 
   updateAudioMix: (patch) => {

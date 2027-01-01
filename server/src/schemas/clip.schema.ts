@@ -279,6 +279,7 @@ const elementOverlayItemSchema = z
     assetId: z.string().trim().max(120).optional(),
     url: z.string().optional(),
     blendMode: z.enum(["normal", "screen", "overlay", "multiply"]).optional(),
+    layer: z.enum(["behind", "front"]).optional(),
     label: z.string().trim().max(60).optional(),
   })
   .refine((el) => el.to > el.from, {

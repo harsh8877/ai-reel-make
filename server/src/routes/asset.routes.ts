@@ -38,13 +38,15 @@ const ALLOWED_AUDIO_MIMES = [
   "audio/x-m4a",
   "audio/aac",
 ];
-const ALLOWED_IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp"];
+const ALLOWED_IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const ALLOWED_VIDEO_MIMES = ["video/mp4", "video/webm", "video/quicktime"];
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const createAssetBodySchema = z.object({
-  kind: z.enum(["music", "sfx", "image"]),
+  kind: z.enum(["music", "sfx", "image", "video"]),
   name: z.string().trim().min(1).max(160).optional(),
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.string().trim().min(1),
@@ -53,7 +55,7 @@ const createAssetBodySchema = z.object({
 });
 
 const listAssetsQuerySchema = z.object({
-  kind: z.enum(["music", "sfx", "image"]).optional(),
+  kind: z.enum(["music", "sfx", "image", "video"]).optional(),
 });
 
 const assetIdParamsSchema = z.object({
@@ -79,10 +81,17 @@ assetRouter.post(
     const mime = body.mimeType.toLowerCase();
     if (body.kind === "image") {
       if (!ALLOWED_IMAGE_MIMES.includes(mime)) {
-        throw new AppError(400, "INVALID_IMAGE_TYPE", "Allowed image formats: PNG, JPEG, WebP.");
+        throw new AppError(400, "INVALID_IMAGE_TYPE", "Allowed image formats: PNG, JPEG, WebP, GIF.");
       }
       if (body.fileSizeBytes > MAX_IMAGE_BYTES) {
         throw new AppError(400, "IMAGE_TOO_LARGE", "Image must be 15 MB or smaller.");
+      }
+    } else if (body.kind === "video") {
+      if (!ALLOWED_VIDEO_MIMES.includes(mime)) {
+        throw new AppError(400, "INVALID_VIDEO_TYPE", "Allowed video formats: MP4, WebM, MOV.");
+      }
+      if (body.fileSizeBytes > MAX_VIDEO_BYTES) {
+        throw new AppError(400, "VIDEO_TOO_LARGE", "Video file must be 100 MB or smaller.");
       }
     } else {
       if (!ALLOWED_AUDIO_MIMES.includes(mime)) {
@@ -151,7 +160,12 @@ assetRouter.post(
       throw new AppError(400, "UPLOAD_NOT_FOUND", "Asset upload not found on Cloudflare R2.");
     }
 
-    const maxBytes = asset.kind === "image" ? MAX_IMAGE_BYTES : MAX_AUDIO_BYTES;
+    const maxBytes =
+      asset.kind === "image"
+        ? MAX_IMAGE_BYTES
+        : asset.kind === "video"
+          ? MAX_VIDEO_BYTES
+          : MAX_AUDIO_BYTES;
     if ((meta.contentLength ?? 0) <= 0 || (meta.contentLength ?? 0) > maxBytes) {
       await deleteR2Object(asset.r2Key).catch(() => undefined);
       await asset.deleteOne();
@@ -176,7 +190,7 @@ assetRouter.get(
   validate({ query: listAssetsQuerySchema }),
   asyncHandler(async (req, res) => {
     const authUser = req.authUser!;
-    const kind = req.query.kind as "music" | "sfx" | "image" | undefined;
+    const kind = req.query.kind as "music" | "sfx" | "image" | "video" | undefined;
 
     const assets = await Asset.find({
       userId: authUser.userId,

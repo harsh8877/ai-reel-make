@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Film,
   Image as ImageIcon,
   Layers,
@@ -59,14 +61,18 @@ export function ElementsPanel() {
   const addElement = useEditDocStore((s) => s.addElement);
   const updateElement = useEditDocStore((s) => s.updateElement);
   const removeElement = useEditDocStore((s) => s.removeElement);
+  const moveElementLayer = useEditDocStore((s) => s.moveElementLayer);
 
   const [tab, setTab] = React.useState<ElementTab>("all");
   const [query, setQuery] = React.useState("");
   const [uploadedPhotos, setUploadedPhotos] = React.useState<ApiAsset[]>([]);
+  const [uploadedVideos, setUploadedVideos] = React.useState<ApiAsset[]>([]);
   const [photosLoading, setPhotosLoading] = React.useState(false);
+  const [videosLoading, setVideosLoading] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [uploadPct, setUploadPct] = React.useState(0);
-  const photoInputRef = React.useRef<HTMLInputElement>(null);
+  const [uploadTargetKind, setUploadTargetKind] = React.useState<ElementKind>("photo");
+  const uploadInputRef = React.useRef<HTMLInputElement>(null);
 
   const loadUploadedPhotos = React.useCallback(async () => {
     setPhotosLoading(true);
@@ -80,9 +86,22 @@ export function ElementsPanel() {
     }
   }, []);
 
+  const loadUploadedVideos = React.useCallback(async () => {
+    setVideosLoading(true);
+    try {
+      const assets = await listAssets("video");
+      setUploadedVideos(assets);
+    } catch {
+      // Non-fatal: built-in motion overlays still work
+    } finally {
+      setVideosLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     void loadUploadedPhotos();
-  }, [loadUploadedPhotos]);
+    void loadUploadedVideos();
+  }, [loadUploadedPhotos, loadUploadedVideos]);
 
   if (!doc) return null;
 
@@ -103,6 +122,9 @@ export function ElementsPanel() {
   const filteredPhotos = PHOTO_PRESETS.filter(matchesQuery);
   const filteredVideos = VIDEO_PRESETS.filter(matchesQuery);
   const filteredUploadedPhotos = uploadedPhotos.filter((a) =>
+    !normalizedQuery ? true : a.name.toLowerCase().includes(normalizedQuery)
+  );
+  const filteredUploadedVideos = uploadedVideos.filter((a) =>
     !normalizedQuery ? true : a.name.toLowerCase().includes(normalizedQuery)
   );
 
@@ -145,21 +167,27 @@ export function ElementsPanel() {
     });
   };
 
-  const handleAddUploadedPhoto = (asset: ApiAsset) => {
+  const handleAddUploadedImage = (asset: ApiAsset, targetKind: "shape" | "graphic" | "photo") => {
     if (!asset.url) {
-      toast.error("Photo URL unavailable", "Try refreshing the editor.");
+      toast.error("File URL unavailable", "Try refreshing the editor.");
       return;
     }
+    const presetId =
+      targetKind === "shape"
+        ? "shape-upload"
+        : targetKind === "graphic"
+          ? "graphic-upload"
+          : "photo-upload";
     addElement({
-      id: `el-photo-${asset._id}-${Date.now()}`,
-      kind: "photo",
-      presetId: "photo-upload",
+      id: `el-${targetKind}-${asset._id}-${Date.now()}`,
+      kind: targetKind,
+      presetId,
       name: asset.name,
       assetId: asset._id,
       url: asset.url,
       x: 0.5,
       y: 0.35,
-      scale: 0.42,
+      scale: targetKind === "photo" ? 0.42 : 0.28,
       rotation: 0,
       opacity: 1,
       from: currentFrame,
@@ -168,17 +196,53 @@ export function ElementsPanel() {
       fadeOutFrames: 8,
       blendMode: "normal",
     });
-    toast({ title: "Photo added to canvas", description: asset.name });
+    toast({ title: `${targetKind[0]!.toUpperCase()}${targetKind.slice(1)} added to canvas`, description: asset.name });
   };
 
-  const handleUploadPhoto = async (file: File | undefined) => {
+  const handleAddUploadedVideo = (asset: ApiAsset) => {
+    if (!asset.url) {
+      toast.error("Video URL unavailable", "Try refreshing the editor.");
+      return;
+    }
+    addElement({
+      id: `el-video-${asset._id}-${Date.now()}`,
+      kind: "video",
+      presetId: "video-upload",
+      name: asset.name,
+      assetId: asset._id,
+      url: asset.url,
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+      opacity: 0.92,
+      from: 0,
+      to: totalFrames,
+      fadeInFrames: 8,
+      fadeOutFrames: 8,
+      blendMode: "normal",
+      layer: "front",
+    });
+    toast({ title: "Video added to canvas", description: asset.name });
+  };
+
+  const triggerPcUpload = (targetKind: ElementKind) => {
+    setUploadTargetKind(targetKind);
+    requestAnimationFrame(() => {
+      uploadInputRef.current?.click();
+    });
+  };
+
+  const handleUploadFromPc = async (file: File | undefined) => {
     if (!file) return;
+    const isVideoUpload = uploadTargetKind === "video";
     setUploading(true);
     setUploadPct(5);
     try {
-      const mimeType = file.type || "image/png";
+      const mimeType =
+        file.type || (isVideoUpload ? "video/mp4" : "image/png");
       const created = await createAsset({
-        kind: "image",
+        kind: isVideoUpload ? "video" : "image",
         fileName: file.name,
         mimeType,
         fileSizeBytes: file.size,
@@ -190,10 +254,18 @@ export function ElementsPanel() {
         onProgress: (pct) => setUploadPct(pct),
       });
       const confirmed = await confirmAssetUpload(created.asset._id);
-      setUploadedPhotos((prev) => [confirmed, ...prev]);
-      toast.success("Photo uploaded", `"${confirmed.name}" is ready in Elements.`);
+      if (isVideoUpload) {
+        setUploadedVideos((prev) => [confirmed, ...prev]);
+        toast.success("Video uploaded", `"${confirmed.name}" is ready in Videos.`);
+      } else {
+        setUploadedPhotos((prev) => [confirmed, ...prev]);
+        toast.success(
+          `${uploadTargetKind[0]!.toUpperCase()}${uploadTargetKind.slice(1)} uploaded`,
+          `"${confirmed.name}" is ready to add.`
+        );
+      }
     } catch (err) {
-      toast.error("Photo upload failed", err instanceof Error ? err.message : undefined);
+      toast.error("Upload failed", err instanceof Error ? err.message : undefined);
     } finally {
       setUploading(false);
       setUploadPct(0);
@@ -309,14 +381,18 @@ export function ElementsPanel() {
         })}
       </div>
 
-      {/* Hidden photo upload input (reuses existing R2 image asset upload) */}
+      {/* Hidden PC upload input shared across Shapes, Graphics, Photos & Videos */}
       <input
-        ref={photoInputRef}
+        ref={uploadInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={
+          uploadTargetKind === "video"
+            ? "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+            : "image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
+        }
         className="hidden"
         onChange={(e) => {
-          void handleUploadPhoto(e.target.files?.[0]);
+          void handleUploadFromPc(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
@@ -340,14 +416,180 @@ export function ElementsPanel() {
       )}
 
       {/* SHAPES */}
-      {tab === "shape" && renderSection("Shapes", filteredShapes, "shape")}
+      {tab === "shape" && (
+        <div className="space-y-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            fullWidth
+            isLoading={uploading && uploadTargetKind === "shape"}
+            loadingText={`Uploading ${uploadPct}%…`}
+            leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => triggerPcUpload("shape")}
+          >
+            Add Shape from PC
+          </Button>
+          {uploading && uploadTargetKind === "shape" && (
+            <ProgressBar value={uploadPct} size="sm" variant="accent" />
+          )}
+
+          {!photosLoading && filteredUploadedPhotos.length > 0 && (
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                Your Uploaded Files
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {filteredUploadedPhotos.map((asset) => (
+                  <button
+                    key={asset._id}
+                    type="button"
+                    onClick={() => handleAddUploadedImage(asset, "shape")}
+                    title={`Add ${asset.name}`}
+                    className="group flex flex-col items-center gap-1 rounded-[10px] border border-rc-border bg-rc-bg/70 p-1.5 transition-all hover:border-rc-accent-start/65 rc-focus-ring"
+                  >
+                    {asset.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={asset.url}
+                        alt={asset.name}
+                        className="h-12 w-full rounded-md object-contain"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-full items-center justify-center rounded-md bg-rc-surface text-rc-muted">
+                        <Shapes className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className="w-full truncate text-[10px] text-rc-muted group-hover:text-rc-text">
+                      {asset.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {renderSection("Shapes", filteredShapes, "shape")}
+        </div>
+      )}
 
       {/* GRAPHICS */}
-      {tab === "graphic" && renderSection("Graphics & Stickers", filteredGraphics, "graphic")}
+      {tab === "graphic" && (
+        <div className="space-y-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            fullWidth
+            isLoading={uploading && uploadTargetKind === "graphic"}
+            loadingText={`Uploading ${uploadPct}%…`}
+            leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => triggerPcUpload("graphic")}
+          >
+            Add Graphic from PC
+          </Button>
+          {uploading && uploadTargetKind === "graphic" && (
+            <ProgressBar value={uploadPct} size="sm" variant="accent" />
+          )}
+
+          {!photosLoading && filteredUploadedPhotos.length > 0 && (
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                Your Uploaded Files
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {filteredUploadedPhotos.map((asset) => (
+                  <button
+                    key={asset._id}
+                    type="button"
+                    onClick={() => handleAddUploadedImage(asset, "graphic")}
+                    title={`Add ${asset.name}`}
+                    className="group flex flex-col items-center gap-1 rounded-[10px] border border-rc-border bg-rc-bg/70 p-1.5 transition-all hover:border-rc-accent-start/65 rc-focus-ring"
+                  >
+                    {asset.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={asset.url}
+                        alt={asset.name}
+                        className="h-12 w-full rounded-md object-contain"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-full items-center justify-center rounded-md bg-rc-surface text-rc-muted">
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className="w-full truncate text-[10px] text-rc-muted group-hover:text-rc-text">
+                      {asset.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {renderSection("Graphics & Stickers", filteredGraphics, "graphic")}
+        </div>
+      )}
 
       {/* VIDEOS */}
       {tab === "video" && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            fullWidth
+            isLoading={uploading && uploadTargetKind === "video"}
+            loadingText={`Uploading ${uploadPct}%…`}
+            leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => triggerPcUpload("video")}
+          >
+            Add Video from PC
+          </Button>
+          {uploading && uploadTargetKind === "video" && (
+            <ProgressBar value={uploadPct} size="sm" variant="accent" />
+          )}
+
+          {videosLoading ? (
+            <div className="flex items-center justify-center gap-2 py-2 text-xs text-rc-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-rc-accent-start" aria-hidden="true" />
+              Loading your videos…
+            </div>
+          ) : (
+            filteredUploadedVideos.length > 0 && (
+              <div className="space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                  Your Uploaded Videos
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {filteredUploadedVideos.map((asset) => (
+                    <button
+                      key={asset._id}
+                      type="button"
+                      onClick={() => handleAddUploadedVideo(asset)}
+                      title={`Add ${asset.name}`}
+                      className="group flex flex-col items-center gap-1 rounded-[10px] border border-rc-border bg-rc-bg/70 p-1.5 transition-all hover:border-rc-accent-start/65 rc-focus-ring"
+                    >
+                      {asset.url ? (
+                        <video
+                          src={asset.url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="h-12 w-full rounded-md bg-black object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-full items-center justify-center rounded-md bg-rc-surface text-rc-muted">
+                          <Film className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                      )}
+                      <span className="w-full truncate text-[10px] text-rc-muted group-hover:text-rc-text">
+                        {asset.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+
           <p className="text-[11px] text-rc-muted">
             Animated motion overlays rendered natively in preview &amp; MP4 export — no upload needed.
           </p>
@@ -362,14 +604,16 @@ export function ElementsPanel() {
             size="sm"
             variant="secondary"
             fullWidth
-            isLoading={uploading}
+            isLoading={uploading && uploadTargetKind === "photo"}
             loadingText={`Uploading ${uploadPct}%…`}
             leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => photoInputRef.current?.click()}
+            onClick={() => triggerPcUpload("photo")}
           >
-            Upload Photo
+            Add Photo from PC
           </Button>
-          {uploading && <ProgressBar value={uploadPct} size="sm" variant="accent" />}
+          {uploading && uploadTargetKind === "photo" && (
+            <ProgressBar value={uploadPct} size="sm" variant="accent" />
+          )}
 
           {photosLoading ? (
             <div className="flex items-center justify-center gap-2 py-2 text-xs text-rc-muted">
@@ -387,7 +631,7 @@ export function ElementsPanel() {
                     <button
                       key={asset._id}
                       type="button"
-                      onClick={() => handleAddUploadedPhoto(asset)}
+                      onClick={() => handleAddUploadedImage(asset, "photo")}
                       title={`Add ${asset.name}`}
                       className="group flex flex-col items-center gap-1 rounded-[10px] border border-rc-border bg-rc-bg/70 p-1.5 transition-all hover:border-rc-accent-start/65 rc-focus-ring"
                     >
@@ -420,35 +664,67 @@ export function ElementsPanel() {
       {/* Active Elements Inspector */}
       {elements.length > 0 && (
         <div className="space-y-3 border-t border-rc-border pt-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
-            Added Elements ({elements.length})
-          </p>
-          {elements.map((el) => {
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-muted">
+              Layers ({elements.length})
+            </p>
+            <span className="text-[9.5px] text-rc-muted">#1 Top → #{elements.length} Back</span>
+          </div>
+          {elements.map((el, index) => {
             const preset = getElementPreset(el.presetId);
             const isVideo = el.kind === "video";
             const supportsLabel = Boolean(preset?.supportsLabel);
-            const isUploadedPhoto = el.presetId === "photo-upload";
+            const isUploadedMedia =
+              el.presetId === "photo-upload" ||
+              el.presetId === "shape-upload" ||
+              el.presetId === "graphic-upload" ||
+              el.presetId === "video-upload";
 
             return (
               <div
                 key={el.id}
                 className="space-y-2.5 rounded-rc-md border border-rc-border bg-rc-bg/70 p-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="rounded bg-rc-raised px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#FF9566]">
+                    <span className="shrink-0 rounded bg-rc-accent-start/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#FF9566]">
+                      #{index + 1}
+                    </span>
+                    <span className="shrink-0 rounded bg-rc-raised px-1.5 py-0.5 text-[9px] font-semibold uppercase text-rc-muted">
                       {el.kind}
                     </span>
                     <span className="truncate text-xs font-semibold text-rc-text">{el.name}</span>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${el.name}`}
-                    onClick={() => removeElement(el.id)}
-                    className="text-rc-muted hover:text-rc-danger"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      title="Move layer forward (above previous)"
+                      aria-label={`Move ${el.name} forward`}
+                      onClick={() => moveElementLayer(el.id, "up")}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:bg-white/8 hover:text-rc-text disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === elements.length - 1}
+                      title="Move layer backward (behind next)"
+                      aria-label={`Move ${el.name} backward`}
+                      onClick={() => moveElementLayer(el.id, "down")}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:bg-white/8 hover:text-rc-text disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${el.name}`}
+                      onClick={() => removeElement(el.id)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded text-rc-muted hover:bg-rc-danger/15 hover:text-rc-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Timing */}
@@ -538,8 +814,52 @@ export function ElementsPanel() {
                   onChange={(pct) => updateElement(el.id, { opacity: Number((pct / 100).toFixed(2)) })}
                 />
 
+                {/* Layer Order (Send Behind / Bring Front relative to image overlays) */}
+                {(() => {
+                  const activeLayer =
+                    el.layer ??
+                    (el.kind === "photo"
+                      ? "behind"
+                      : el.kind === "video" && (el.blendMode ?? "screen") === "normal"
+                        ? "behind"
+                        : "front");
+                  return (
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-rc-muted">Layer Order</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={activeLayer === "behind"}
+                          onClick={() => updateElement(el.id, { layer: "behind" })}
+                          className={cn(
+                            "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors rc-focus-ring",
+                            activeLayer === "behind"
+                              ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                              : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+                          )}
+                        >
+                          Behind Image
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={activeLayer === "front"}
+                          onClick={() => updateElement(el.id, { layer: "front" })}
+                          className={cn(
+                            "rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors rc-focus-ring",
+                            activeLayer === "front"
+                              ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                              : "border-rc-border bg-rc-surface text-rc-muted hover:text-rc-text"
+                          )}
+                        >
+                          In Front
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Colors (for shapes, graphics, photo backdrops, video overlays) */}
-                {!isUploadedPhoto && (
+                {!isUploadedMedia && (
                   <div className="grid grid-cols-2 gap-2">
                     <label className="flex items-center justify-between rounded-md border border-white/8 bg-rc-surface px-2 py-1 text-[10px] text-rc-muted">
                       <span>Color</span>

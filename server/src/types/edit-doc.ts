@@ -145,7 +145,7 @@ export interface ColourGrading {
   preset: ColourPresetId;
 }
 
-export type AssetKind = "music" | "sfx" | "image";
+export type AssetKind = "music" | "sfx" | "image" | "video";
 
 export interface AudioTrackItem {
   id: string;
@@ -261,6 +261,7 @@ export interface ElementOverlayItem {
   assetId?: string;
   url?: string;
   blendMode?: ElementBlendMode;
+  layer?: "behind" | "front";
   label?: string;
 }
 
