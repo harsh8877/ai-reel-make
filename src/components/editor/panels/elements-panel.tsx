@@ -679,6 +679,11 @@ export function ElementsPanel() {
             </p>
             <span className="text-[9.5px] text-rc-muted">Global #1 Top → #{globalLayers.length} Back</span>
           </div>
+          {!doc.bgRemoval?.transparentVideoUrl && (
+            <p className="rounded-lg border border-white/10 bg-rc-surface/70 px-2.5 py-2 text-[10.5px] leading-relaxed text-rc-muted">
+              To place shapes <strong className="text-rc-text">behind the bottle/person</strong> while keeping captions on top, open the <strong className="text-rc-text">BG</strong> tab and click <strong className="text-rc-text">Enable Subject Cutout</strong> (AI Object / AI Person). Without a cutout, a solid video stays behind overlays.
+            </p>
+          )}
           {orderedElements.map((el) => {
             const globalIndex = globalLayers.indexOf(`el:${el.id}`);
             const preset = getElementPreset(el.presetId);

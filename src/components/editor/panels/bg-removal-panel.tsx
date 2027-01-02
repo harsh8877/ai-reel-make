@@ -25,6 +25,7 @@ import {
   type ApiAsset,
 } from "@/lib/api";
 import { generateVideoSegmentationMask } from "@/lib/mediapipe-vision";
+import { insertSubjectLayerInOrder } from "@/lib/layer-order";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import type { BgRemovalMode, BgReplaceType } from "@/types/edit-doc";
 import type { ApiClip } from "@/types/reel";
@@ -78,6 +79,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
 
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [isExportingAlpha, setIsExportingAlpha] = React.useState(false);
+  const [isCreatingCutout, setIsCreatingCutout] = React.useState(false);
   const [isDisabling, setIsDisabling] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [progressLabel, setProgressLabel] = React.useState("");
@@ -245,10 +247,16 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
         maskFps,
       });
 
-      mutateDoc((draft) => ({
-        ...draft,
-        bgRemoval: res.clip.editDoc.bgRemoval,
-      }));
+      mutateDoc((draft) => {
+        const nextDraft = {
+          ...draft,
+          bgRemoval: res.clip.editDoc.bgRemoval,
+        };
+        return {
+          ...nextDraft,
+          layerOrder: insertSubjectLayerInOrder(nextDraft),
+        };
+      });
       onClipUpdated(res.clip);
 
       const anchor = document.createElement("a");
@@ -262,7 +270,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
 
       toast.success(
         "Transparent WebM ready",
-        "Downloaded real alpha-channel (yuva420p) WebM video."
+        "Downloaded real alpha-channel WebM and enabled the Video Subject Cutout layer."
       );
     } catch (err) {
       toast.error(
@@ -271,6 +279,60 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       );
     } finally {
       setIsExportingAlpha(false);
+      setProgress(0);
+      setProgressLabel("");
+    }
+  };
+
+  const handleEnableSubjectCutout = async () => {
+    if (!videoUrl) {
+      toast.warning("Video not ready", "Wait for the clip video to finish loading.");
+      return;
+    }
+
+    setIsCreatingCutout(true);
+    setProgress(4);
+    setProgressLabel("Detecting foreground subject for behind-subject layering…");
+
+    try {
+      const { maskVideoKey, maskFps } = await ensureMaskUploaded(false);
+
+      setProgress(88);
+      setProgressLabel("Rendering transparent subject cutout (VP9 Alpha)…");
+
+      const res = await exportTransparentWebm(doc.clipId, {
+        mode,
+        feather: Number((feather / 100).toFixed(2)),
+        keyColor,
+        similarity: Number((similarity / 100).toFixed(2)),
+        smoothness: Number((smoothness / 100).toFixed(2)),
+        maskVideoKey,
+        maskFps,
+      });
+
+      mutateDoc((draft) => {
+        const nextDraft = {
+          ...draft,
+          bgRemoval: res.clip.editDoc.bgRemoval,
+        };
+        return {
+          ...nextDraft,
+          layerOrder: insertSubjectLayerInOrder(nextDraft),
+        };
+      });
+      onClipUpdated(res.clip);
+
+      toast.success(
+        "Subject cutout enabled",
+        "Shapes and overlays now appear behind the subject while captions stay on top."
+      );
+    } catch (err) {
+      toast.error(
+        "Subject cutout failed",
+        err instanceof Error ? err.message : "Could not create subject cutout."
+      );
+    } finally {
+      setIsCreatingCutout(false);
       setProgress(0);
       setProgressLabel("");
     }
@@ -535,7 +597,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
                       type="button"
                       onClick={() => setBackgroundAssetId(asset._id)}
                       className={cn(
-                        "relative aspect-[9/16] overflow-hidden rounded-lg border-2 transition-all",
+                        "relative aspect-9/16 overflow-hidden rounded-lg border-2 transition-all",
                         selected ? "border-rc-accent-start" : "border-white/10 hover:border-white/30"
                       )}
                     >
@@ -611,7 +673,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       </div>
 
       {/* Progress */}
-      {(isProcessing || isExportingAlpha) && (
+      {(isProcessing || isExportingAlpha || isCreatingCutout) && (
         <ProgressBar value={progress} label={progressLabel} showValue size="sm" />
       )}
 
@@ -622,7 +684,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
           variant="primary"
           fullWidth
           isLoading={isProcessing}
-          disabled={isExportingAlpha}
+          disabled={isExportingAlpha || isCreatingCutout}
           loadingText="Processing…"
           leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => void handleApply(false)}
@@ -634,8 +696,23 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
           size="sm"
           variant="secondary"
           fullWidth
+          isLoading={isCreatingCutout}
+          disabled={isProcessing || isExportingAlpha}
+          loadingText="Creating cutout…"
+          leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden="true" />}
+          onClick={() => void handleEnableSubjectCutout()}
+        >
+          {saved?.transparentVideoUrl
+            ? "Update Subject Cutout (Behind Subject)"
+            : "Enable Subject Cutout (Place Shapes Behind)"}
+        </Button>
+
+        <Button
+          size="sm"
+          variant="secondary"
+          fullWidth
           isLoading={isExportingAlpha}
-          disabled={isProcessing}
+          disabled={isProcessing || isCreatingCutout}
           loadingText="Exporting WebM…"
           leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => void handleExportTransparentWebm()}
@@ -648,7 +725,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
             size="sm"
             variant="ghost"
             fullWidth
-            disabled={isProcessing || isExportingAlpha}
+            disabled={isProcessing || isExportingAlpha || isCreatingCutout}
             leftIcon={<Eraser className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => void handleApply(true)}
           >

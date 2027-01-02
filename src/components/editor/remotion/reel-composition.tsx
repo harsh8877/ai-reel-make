@@ -131,6 +131,7 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
     doc.bgRemoval?.enabled && doc.bgRemoval.compositedVideoUrl
       ? doc.bgRemoval.compositedVideoUrl
       : videoUrl;
+  const transparentSubjectUrl = doc.bgRemoval?.transparentVideoUrl;
 
   return (
     <AbsoluteFill
@@ -178,6 +179,31 @@ export const ReelComposition: React.FC<ReelCompositionProps> = ({
           </>
         )}
       </AbsoluteFill>
+
+      {/* Transparent Foreground Subject Cutout (Bottle / Person) — lets shapes & overlays sit BEHIND the subject */}
+      {transparentSubjectUrl && (
+        <AbsoluteFill
+          style={{
+            filter: filterString,
+            transform: `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px) scale(${combinedScale.toFixed(4)})`,
+            transformOrigin: objectPosition,
+            zIndex: getLayerZIndex(layerZMap, "sys:subject", 420),
+            pointerEvents: "none",
+          }}
+        >
+          <OffthreadVideo
+            src={transparentSubjectUrl}
+            muted
+            transparent
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition,
+            }}
+          />
+        </AbsoluteFill>
+      )}
 
       {/* Text-behind-speaker effect layer (giant text + MediaPipe person cutout above it) */}
       {behindSubtitleEffects.map((fx) => {

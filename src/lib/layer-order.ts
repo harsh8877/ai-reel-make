@@ -4,7 +4,7 @@ export interface LayerDescriptor {
   key: string;
   label: string;
   badge: string;
-  kind: "subtitle" | "brand" | "element" | "image" | "effect" | "hud" | "skill";
+  kind: "subtitle" | "brand" | "subject" | "element" | "image" | "effect" | "hud" | "skill";
   from?: number;
 }
 
@@ -30,6 +30,15 @@ export function buildDefaultLayerDescriptors(doc: EditDoc): LayerDescriptor[] {
       label: "Subtitles",
       badge: "Subs",
       kind: "subtitle",
+    });
+  }
+
+  if (doc.bgRemoval?.transparentVideoUrl) {
+    list.push({
+      key: "sys:subject",
+      label: "Video Subject Cutout",
+      badge: "Subject",
+      kind: "subject",
     });
   }
 
@@ -191,6 +200,25 @@ export function removeLayersFromOrder(
   }
   const removed = new Set(removedKeys);
   return doc.layerOrder.filter((k) => !removed.has(k));
+}
+
+/**
+ * Places `sys:subject` (the transparent bottle/person cutout) right behind
+ * captions/logo and strictly in front of existing overlays (`el:`, `img:`, `fx:`)
+ * so shapes placed behind it appear behind the subject while captions stay on top.
+ */
+export function insertSubjectLayerInOrder(doc: EditDoc): string[] {
+  const current = getOrderedLayers(doc)
+    .map((l) => l.key)
+    .filter((k) => k !== "sys:subject");
+
+  const firstOverlayIdx = current.findIndex(
+    (k) => isOverlayLayerKey(k) || k === "sys:hud" || k === "sys:skill"
+  );
+  const insertIdx = firstOverlayIdx >= 0 ? firstOverlayIdx : current.length;
+  const next = [...current];
+  next.splice(insertIdx, 0, "sys:subject");
+  return next;
 }
 
 /**
