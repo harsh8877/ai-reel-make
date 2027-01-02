@@ -1079,10 +1079,14 @@ clipRouter.post(
     const maskVideoPath = path.join(tempDir, `mask.${maskExt}`);
     const bgImagePath = path.join(tempDir, "bg-image");
     const outVideoPath = path.join(tempDir, "composited.mp4");
+    const outAlphaPath = path.join(tempDir, "transparent.webm");
 
     const previousCompositedKey = clip.editDoc.bgRemoval?.compositedVideoKey;
+    const previousTransparentKey = clip.editDoc.bgRemoval?.transparentVideoKey;
     const previousMaskKey = clip.editDoc.bgRemoval?.maskVideoKey;
-    const newCompositedKey = `${userPrefix}bg-composited-${Date.now()}.mp4`;
+    const stamp = Date.now();
+    const newCompositedKey = `${userPrefix}bg-composited-${stamp}.mp4`;
+    const newTransparentKey = `${userPrefix}bg-transparent-${stamp}.webm`;
 
     try {
       const downloads: Array<Promise<void>> = [
@@ -1114,14 +1118,39 @@ clipRouter.post(
         backgroundImagePath: bgAssetR2Key ? bgImagePath : undefined,
       });
 
+      // Also generate a true alpha foreground cutout so shapes/overlays placed behind
+      // the subject appear behind the person/product while captions stay on top.
+      let savedTransparentKey: string | undefined = previousTransparentKey;
+      try {
+        await renderTransparentWebmCutout({
+          inputVideoPath: srcVideoPath,
+          outputWebmPath: outAlphaPath,
+          mode: body.mode,
+          feather: body.feather,
+          keyColor: body.keyColor,
+          similarity: body.similarity,
+          smoothness: body.smoothness,
+          maskVideoPath: body.mode !== "chroma-key" ? maskVideoPath : undefined,
+          maskFps: body.maskFps,
+        });
+        await uploadFileToR2(outAlphaPath, newTransparentKey, "video/webm");
+        savedTransparentKey = newTransparentKey;
+      } catch (alphaErr) {
+        console.warn("[bg-removal] Could not render alpha subject cutout:", alphaErr);
+      }
+
       await uploadFileToR2(outVideoPath, newCompositedKey, "video/mp4");
 
       const nextMaskKey = body.mode !== "chroma-key" ? activeMaskKey : previousMaskKey;
       const nextMaskKeys = new Set(clip.maskKeys ?? []);
       nextMaskKeys.add(newCompositedKey);
+      if (savedTransparentKey) nextMaskKeys.add(savedTransparentKey);
       if (nextMaskKey) nextMaskKeys.add(nextMaskKey);
       if (previousCompositedKey && previousCompositedKey !== newCompositedKey) {
         nextMaskKeys.delete(previousCompositedKey);
+      }
+      if (previousTransparentKey && savedTransparentKey && previousTransparentKey !== savedTransparentKey) {
+        nextMaskKeys.delete(previousTransparentKey);
       }
 
       clip.maskKeys = Array.from(nextMaskKeys);
@@ -1143,6 +1172,7 @@ clipRouter.post(
           maskVideoKey: nextMaskKey,
           maskFps: body.mode !== "chroma-key" ? body.maskFps : clip.editDoc.bgRemoval?.maskFps,
           compositedVideoKey: newCompositedKey,
+          transparentVideoKey: savedTransparentKey,
         },
       };
       clip.markModified("editDoc");
@@ -1150,6 +1180,9 @@ clipRouter.post(
 
       if (previousCompositedKey && previousCompositedKey !== newCompositedKey) {
         await deleteR2Object(previousCompositedKey).catch(() => undefined);
+      }
+      if (previousTransparentKey && savedTransparentKey && previousTransparentKey !== savedTransparentKey) {
+        await deleteR2Object(previousTransparentKey).catch(() => undefined);
       }
 
       const signedClip = await attachSignedClipUrls(clip.toObject());
@@ -1178,13 +1211,18 @@ clipRouter.delete(
     }
 
     if (clip.editDoc.bgRemoval) {
+      const removedTransparentKey = clip.editDoc.bgRemoval.transparentVideoKey;
       clip.editDoc = {
         ...clip.editDoc,
         bgRemoval: {
           ...clip.editDoc.bgRemoval,
           enabled: false,
+          transparentVideoKey: undefined,
         },
       };
+      if (removedTransparentKey) {
+        clip.maskKeys = (clip.maskKeys ?? []).filter((k) => k !== removedTransparentKey);
+      }
       clip.markModified("editDoc");
       await clip.save();
     }
@@ -1274,7 +1312,7 @@ clipRouter.post(
         bgRemoval: {
           enabled: prevBg?.enabled ?? false,
           mode: body.mode,
-          replaceType: prevBg?.replaceType ?? "transparent",
+          replaceType: prevBg?.enabled ? prevBg.replaceType : "transparent",
           solidColor: prevBg?.solidColor ?? "#FFFFFF",
           gradientFrom: prevBg?.gradientFrom ?? "#0F172A",
           gradientTo: prevBg?.gradientTo ?? "#312E81",

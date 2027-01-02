@@ -237,9 +237,11 @@ export interface BgRemovalConfig {
   transparentVideoUrl?: string;
 }
 
-export type ElementKind = "shape" | "graphic" | "photo" | "video";
+export type ElementKind = "shape" | "graphic" | "photo" | "video" | "text";
 
 export type ElementBlendMode = "normal" | "screen" | "overlay" | "multiply";
+
+export type ElementTextAlign = "left" | "center" | "right";
 
 export interface ElementOverlayItem {
   id: string;
@@ -263,6 +265,14 @@ export interface ElementOverlayItem {
   blendMode?: ElementBlendMode;
   layer?: "behind" | "front";
   label?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  textAlign?: ElementTextAlign;
+  letterSpacing?: number;
+  lineHeight?: number;
+  textShadow?: boolean;
+  textBgColor?: string;
 }
 
 export interface EditDoc {

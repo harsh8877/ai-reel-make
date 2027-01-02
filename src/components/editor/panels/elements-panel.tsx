@@ -2,6 +2,9 @@
 
 import * as React from "react";
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
   Film,
@@ -13,6 +16,7 @@ import {
   Shapes,
   Sparkles,
   Trash2,
+  Type,
   Upload,
 } from "lucide-react";
 import { Button, ProgressBar, Slider, toast } from "@/components/ui";
@@ -24,27 +28,40 @@ import {
   type ApiAsset,
 } from "@/lib/api";
 import {
+  ELEMENT_FONT_FAMILIES,
   GRAPHIC_PRESETS,
   PHOTO_PRESETS,
   SHAPE_PRESETS,
+  TEXT_PRESETS,
   VIDEO_PRESETS,
+  getElementFontCss,
   getElementPreset,
   type ElementPreset,
 } from "@/components/editor/remotion/element-catalog";
 import { ElementVisual } from "@/components/editor/remotion/element-renderer";
 import { getOrderedLayers } from "@/lib/layer-order";
 import { useEditDocStore } from "@/stores/edit-doc-store";
-import type { ElementBlendMode, ElementKind, ElementOverlayItem } from "@/types/edit-doc";
+import type { ElementBlendMode, ElementKind, ElementOverlayItem, ElementTextAlign } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
 
 type ElementTab = "all" | ElementKind;
 
 const TAB_ITEMS: Array<{ id: ElementTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "all", label: "All", icon: Layers },
+  { id: "text", label: "Text", icon: Type },
   { id: "shape", label: "Shapes", icon: Shapes },
   { id: "graphic", label: "Graphics", icon: Sparkles },
   { id: "photo", label: "Photos", icon: ImageIcon },
   { id: "video", label: "Videos", icon: Film },
+];
+
+const FONT_WEIGHTS: Array<{ value: number; label: string }> = [
+  { value: 400, label: "Regular" },
+  { value: 500, label: "Medium" },
+  { value: 600, label: "SemiBold" },
+  { value: 700, label: "Bold" },
+  { value: 800, label: "ExtraBold" },
+  { value: 900, label: "Black" },
 ];
 
 const BLEND_MODES: Array<{ id: ElementBlendMode; label: string }> = [
@@ -66,6 +83,8 @@ export function ElementsPanel() {
 
   const [tab, setTab] = React.useState<ElementTab>("all");
   const [query, setQuery] = React.useState("");
+  const [newTextValue, setNewTextValue] = React.useState("");
+  const [newTextFont, setNewTextFont] = React.useState("poppins");
   const [uploadedPhotos, setUploadedPhotos] = React.useState<ApiAsset[]>([]);
   const [uploadedVideos, setUploadedVideos] = React.useState<ApiAsset[]>([]);
   const [photosLoading, setPhotosLoading] = React.useState(false);
@@ -118,6 +137,7 @@ export function ElementsPanel() {
     );
   };
 
+  const filteredText = TEXT_PRESETS.filter(matchesQuery);
   const filteredShapes = SHAPE_PRESETS.filter(matchesQuery);
   const filteredGraphics = GRAPHIC_PRESETS.filter(matchesQuery);
   const filteredPhotos = PHOTO_PRESETS.filter(matchesQuery);
@@ -131,6 +151,7 @@ export function ElementsPanel() {
 
   const handleAddPreset = (preset: ElementPreset) => {
     const isVideo = preset.kind === "video";
+    const isText = preset.kind === "text";
     const defaultDur = isVideo ? Math.min(totalFrames, 150) : Math.min(totalFrames, 90);
     const from = isVideo ? 0 : currentFrame;
     const to = isVideo
@@ -143,7 +164,7 @@ export function ElementsPanel() {
       presetId: preset.id,
       name: preset.name,
       x: 0.5,
-      y: preset.kind === "photo" ? 0.5 : 0.36,
+      y: preset.kind === "photo" ? 0.5 : isText ? 0.28 : 0.36,
       scale: preset.defaultScale,
       rotation: 0,
       opacity: preset.defaultOpacity,
@@ -156,6 +177,14 @@ export function ElementsPanel() {
       strokeWidth: preset.defaultStrokeWidth,
       blendMode: preset.defaultBlendMode ?? "normal",
       label: preset.defaultLabel,
+      fontFamily: preset.defaultFontFamily,
+      fontSize: preset.defaultFontSize,
+      fontWeight: preset.defaultFontWeight,
+      textAlign: preset.defaultTextAlign,
+      letterSpacing: preset.defaultLetterSpacing,
+      lineHeight: preset.defaultLineHeight,
+      textShadow: preset.defaultTextShadow,
+      textBgColor: preset.defaultTextBgColor,
     };
 
     addElement(item);
@@ -164,7 +193,51 @@ export function ElementsPanel() {
       description:
         preset.kind === "video"
           ? "Motion overlay placed across the timeline."
-          : "Customize position, color & timing below.",
+          : isText
+            ? "Edit text, font family & style below."
+            : "Customize position, color & timing below.",
+    });
+  };
+
+  const handleAddCustomText = (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = newTextValue.trim() || "Your Text";
+    const selectedFont =
+      ELEMENT_FONT_FAMILIES.find((f) => f.id === newTextFont) ?? ELEMENT_FONT_FAMILIES[0]!;
+    const from = currentFrame;
+    const to = Math.min(totalFrames, Math.max(from + 15, from + 90));
+
+    addElement({
+      id: `el-text-custom-${Date.now()}`,
+      kind: "text",
+      presetId: "text-custom",
+      name: content.slice(0, 28),
+      x: 0.5,
+      y: 0.28,
+      scale: 0.82,
+      rotation: 0,
+      opacity: 1,
+      from,
+      to,
+      fadeInFrames: 8,
+      fadeOutFrames: 8,
+      color: "#FFFFFF",
+      accentColor: "#0B0B0F",
+      strokeWidth: 0,
+      blendMode: "normal",
+      label: content,
+      fontFamily: selectedFont.id,
+      fontSize: 72,
+      fontWeight: 700,
+      textAlign: "center",
+      letterSpacing: 0,
+      lineHeight: 1.18,
+      textShadow: true,
+    });
+    setNewTextValue("");
+    toast({
+      title: "Text added",
+      description: `Using ${selectedFont.label} — customize below.`,
     });
   };
 
@@ -300,6 +373,14 @@ export function ElementsPanel() {
             accentColor={preset.defaultAccentColor}
             strokeWidth={preset.defaultStrokeWidth}
             label={preset.defaultLabel}
+            fontFamily={preset.defaultFontFamily}
+            fontSize={preset.defaultFontSize}
+            fontWeight={preset.defaultFontWeight}
+            textAlign={preset.defaultTextAlign}
+            letterSpacing={preset.defaultLetterSpacing}
+            lineHeight={preset.defaultLineHeight}
+            textShadow={preset.defaultTextShadow}
+            textBgColor={preset.defaultTextBgColor}
             isPreview
           />
         </div>
@@ -354,7 +435,7 @@ export function ElementsPanel() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search shapes, graphics, photos, videos…"
+          placeholder="Search text, shapes, graphics, photos, videos…"
           className="h-9 w-full rounded-[10px] border border-rc-border bg-rc-bg/80 pl-8 pr-3 text-xs text-rc-text placeholder:text-rc-muted/80 outline-none focus:border-rc-accent-start"
         />
       </div>
@@ -401,11 +482,13 @@ export function ElementsPanel() {
       {/* ALL overview (Canva-style horizontal section preview) */}
       {tab === "all" && (
         <div className="space-y-4">
+          {renderSection("Text", filteredText, "text", 6)}
           {renderSection("Shapes", filteredShapes, "shape", 6)}
           {renderSection("Graphics", filteredGraphics, "graphic", 6)}
           {renderSection("Videos", filteredVideos, "video", 6)}
           {renderSection("Photos", filteredPhotos, "photo", 6)}
-          {filteredShapes.length === 0 &&
+          {filteredText.length === 0 &&
+            filteredShapes.length === 0 &&
             filteredGraphics.length === 0 &&
             filteredPhotos.length === 0 &&
             filteredVideos.length === 0 && (
@@ -413,6 +496,67 @@ export function ElementsPanel() {
                 No elements match &ldquo;{query}&rdquo;.
               </div>
             )}
+        </div>
+      )}
+
+      {/* TEXT */}
+      {tab === "text" && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleAddCustomText}
+            className="space-y-2.5 rounded-rc-md border border-rc-border bg-rc-bg/75 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-rc-text">
+                Add Custom Text
+              </span>
+              <span className="text-[9.5px] text-rc-muted">Choose font family</span>
+            </div>
+            <input
+              type="text"
+              maxLength={240}
+              value={newTextValue}
+              onChange={(e) => setNewTextValue(e.target.value)}
+              placeholder="Type your text (English / Gujarati / Hindi)…"
+              className="h-9 w-full rounded-[10px] border border-rc-border bg-rc-surface px-2.5 text-xs text-rc-text placeholder:text-rc-muted/80 outline-none focus:border-rc-accent-start"
+            />
+            <label className="block space-y-1">
+              <span className="text-[10px] text-rc-muted">Font Family</span>
+              <select
+                value={newTextFont}
+                onChange={(e) => setNewTextFont(e.target.value)}
+                style={{ fontFamily: getElementFontCss(newTextFont) }}
+                className="h-8 w-full rounded-lg border border-rc-border bg-rc-surface px-2 text-xs text-rc-text outline-none focus:border-rc-accent-start"
+              >
+                {ELEMENT_FONT_FAMILIES.map((font) => (
+                  <option
+                    key={font.id}
+                    value={font.id}
+                    style={{ fontFamily: font.cssFamily }}
+                  >
+                    {font.label} ({font.category})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div
+              style={{ fontFamily: getElementFontCss(newTextFont) }}
+              className="truncate rounded-md border border-white/8 bg-[#09090F] px-2.5 py-2 text-center text-sm font-bold text-white"
+            >
+              {newTextValue.trim() || "Preview Text • નમૂનો • नमूना"}
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              fullWidth
+              leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+            >
+              Add Text to Canvas
+            </Button>
+          </form>
+
+          {renderSection("Text Presets", filteredText, "text")}
         </div>
       )}
 
@@ -688,7 +832,8 @@ export function ElementsPanel() {
             const globalIndex = globalLayers.indexOf(`el:${el.id}`);
             const preset = getElementPreset(el.presetId);
             const isVideo = el.kind === "video";
-            const supportsLabel = Boolean(preset?.supportsLabel);
+            const isText = el.kind === "text";
+            const supportsLabel = isText || Boolean(preset?.supportsLabel);
             const isUploadedMedia =
               el.presetId === "photo-upload" ||
               el.presetId === "shape-upload" ||
@@ -764,18 +909,179 @@ export function ElementsPanel() {
                   </label>
                 </div>
 
-                {/* Label text for badges/ribbons/pills */}
+                {/* Label text & Font Family for text elements and badges/ribbons/pills */}
                 {supportsLabel && (
-                  <label className="block space-y-0.5">
-                    <span className="text-[10px] text-rc-muted">Label Text</span>
-                    <input
-                      type="text"
-                      maxLength={60}
-                      value={el.label ?? ""}
-                      onChange={(e) => updateElement(el.id, { label: e.target.value })}
-                      className="w-full rounded-md border border-white/8 bg-rc-surface px-2 py-1 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
-                    />
-                  </label>
+                  <div className="space-y-2">
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-rc-muted">
+                        {isText ? "Text" : "Label Text"}
+                      </span>
+                      {isText ? (
+                        <textarea
+                          rows={2}
+                          maxLength={240}
+                          value={el.label ?? ""}
+                          onChange={(e) =>
+                            updateElement(el.id, {
+                              label: e.target.value,
+                              name: e.target.value.trim().slice(0, 28) || "Text",
+                            })
+                          }
+                          className="w-full resize-none rounded-md border border-white/8 bg-rc-surface px-2 py-1.5 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={el.label ?? ""}
+                          onChange={(e) => updateElement(el.id, { label: e.target.value })}
+                          className="w-full rounded-md border border-white/8 bg-rc-surface px-2 py-1 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
+                        />
+                      )}
+                    </label>
+
+                    <label className="block space-y-0.5">
+                      <span className="text-[10px] text-rc-muted">Font Family</span>
+                      <select
+                        value={el.fontFamily ?? "space-grotesk"}
+                        onChange={(e) => updateElement(el.id, { fontFamily: e.target.value })}
+                        style={{ fontFamily: getElementFontCss(el.fontFamily ?? "space-grotesk") }}
+                        className="h-8 w-full rounded-md border border-white/8 bg-rc-surface px-2 text-[11px] text-rc-text outline-none focus:border-rc-accent-start"
+                      >
+                        {ELEMENT_FONT_FAMILIES.map((font) => (
+                          <option
+                            key={font.id}
+                            value={font.id}
+                            style={{ fontFamily: font.cssFamily }}
+                          >
+                            {font.label} ({font.category})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {isText && (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="space-y-0.5">
+                            <span className="text-[10px] text-rc-muted">Weight</span>
+                            <select
+                              value={el.fontWeight ?? 700}
+                              onChange={(e) =>
+                                updateElement(el.id, { fontWeight: Number(e.target.value) })
+                              }
+                              className="h-7 w-full rounded-md border border-white/8 bg-rc-surface px-2 text-[10.5px] text-rc-text outline-none"
+                            >
+                              {FONT_WEIGHTS.map((w) => (
+                                <option key={w.value} value={w.value}>
+                                  {w.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <div className="space-y-0.5">
+                            <span className="text-[10px] text-rc-muted">Align</span>
+                            <div className="grid h-7 grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { id: "left", icon: AlignLeft, label: "Align left" },
+                                  { id: "center", icon: AlignCenter, label: "Align center" },
+                                  { id: "right", icon: AlignRight, label: "Align right" },
+                                ] as Array<{
+                                  id: ElementTextAlign;
+                                  icon: React.ComponentType<{ className?: string }>;
+                                  label: string;
+                                }>
+                              ).map(({ id, icon: Icon, label }) => {
+                                const active = (el.textAlign ?? "center") === id;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    aria-label={label}
+                                    aria-pressed={active}
+                                    onClick={() => updateElement(el.id, { textAlign: id })}
+                                    className={cn(
+                                      "inline-flex items-center justify-center rounded-md border transition-colors",
+                                      active
+                                        ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                                        : "border-white/8 bg-rc-surface text-rc-muted hover:text-rc-text"
+                                    )}
+                                  >
+                                    <Icon className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <Slider
+                            label="Font Size"
+                            value={el.fontSize ?? 72}
+                            min={20}
+                            max={200}
+                            unit="px"
+                            onChange={(fontSize) => updateElement(el.id, { fontSize })}
+                          />
+                          <Slider
+                            label="Spacing"
+                            value={el.letterSpacing ?? 0}
+                            min={-4}
+                            max={20}
+                            unit="px"
+                            onChange={(letterSpacing) => updateElement(el.id, { letterSpacing })}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={el.textShadow !== false}
+                            onClick={() =>
+                              updateElement(el.id, { textShadow: el.textShadow === false })
+                            }
+                            className={cn(
+                              "h-7 rounded-md border px-2 text-[10.5px] font-medium transition-colors",
+                              el.textShadow !== false
+                                ? "border-rc-accent-start/70 bg-rc-accent-start/15 text-white"
+                                : "border-white/8 bg-rc-surface text-rc-muted hover:text-rc-text"
+                            )}
+                          >
+                            Shadow: {el.textShadow !== false ? "On" : "Off"}
+                          </button>
+                          <div className="flex h-7 items-center justify-between gap-1 rounded-md border border-white/8 bg-rc-surface px-2 text-[10px] text-rc-muted">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateElement(el.id, {
+                                  textBgColor: el.textBgColor ? "" : "#FF3D77",
+                                })
+                              }
+                              className={cn(
+                                "text-left font-medium",
+                                el.textBgColor ? "text-white" : "text-rc-muted"
+                              )}
+                            >
+                              BG: {el.textBgColor ? "On" : "Off"}
+                            </button>
+                            {el.textBgColor && (
+                              <input
+                                type="color"
+                                aria-label="Text background color"
+                                value={el.textBgColor}
+                                onChange={(e) =>
+                                  updateElement(el.id, { textBgColor: e.target.value })
+                                }
+                                className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
 
                 {/* Transform sliders (for non-full-frame overlays) */}

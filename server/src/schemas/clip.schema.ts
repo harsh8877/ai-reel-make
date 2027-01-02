@@ -261,7 +261,7 @@ const bgRemovalSchema = z.object({
 const elementOverlayItemSchema = z
   .object({
     id: z.string().trim().min(1).max(120),
-    kind: z.enum(["shape", "graphic", "photo", "video"]),
+    kind: z.enum(["shape", "graphic", "photo", "video", "text"]),
     presetId: z.string().trim().min(1).max(120),
     name: z.string().trim().min(1).max(160),
     x: z.number().min(0).max(1),
@@ -280,7 +280,15 @@ const elementOverlayItemSchema = z
     url: z.string().optional(),
     blendMode: z.enum(["normal", "screen", "overlay", "multiply"]).optional(),
     layer: z.enum(["behind", "front"]).optional(),
-    label: z.string().trim().max(60).optional(),
+    label: z.string().trim().max(240).optional(),
+    fontFamily: z.string().trim().max(80).optional(),
+    fontSize: z.number().min(16).max(260).optional(),
+    fontWeight: z.number().int().min(100).max(900).optional(),
+    textAlign: z.enum(["left", "center", "right"]).optional(),
+    letterSpacing: z.number().min(-8).max(32).optional(),
+    lineHeight: z.number().min(0.7).max(2.6).optional(),
+    textShadow: z.boolean().optional(),
+    textBgColor: z.string().trim().max(40).optional(),
   })
   .refine((el) => el.to > el.from, {
     message: "Element `to` frame must be greater than `from` frame",

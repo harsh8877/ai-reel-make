@@ -199,15 +199,26 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       });
 
       setProgress(100);
-      mutateDoc((draft) => ({
-        ...draft,
-        bgRemoval: updatedClip.editDoc.bgRemoval,
-      }));
+      mutateDoc((draft) => {
+        const nextBg = updatedClip.editDoc.bgRemoval;
+        const nextDraft = {
+          ...draft,
+          bgRemoval: nextBg,
+        };
+        return nextBg?.transparentVideoUrl
+          ? {
+              ...nextDraft,
+              layerOrder: insertSubjectLayerInOrder(nextDraft),
+            }
+          : nextDraft;
+      });
       onClipUpdated(updatedClip);
 
       toast.success(
         "Background removed",
-        "Live preview and MP4 export now use your updated background."
+        updatedClip.editDoc.bgRemoval?.transparentVideoUrl
+          ? "Shapes and overlays now sit behind your subject while captions stay on top."
+          : "Live preview and MP4 export now use your updated background."
       );
     } catch (err) {
       toast.error(
@@ -345,6 +356,7 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       mutateDoc((draft) => ({
         ...draft,
         bgRemoval: updatedClip.editDoc.bgRemoval,
+        layerOrder: draft.layerOrder?.filter((k) => k !== "sys:subject"),
       }));
       onClipUpdated(updatedClip);
       toast.success("Original background restored", "Your clip is back to the original video.");

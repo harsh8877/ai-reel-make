@@ -1,4 +1,46 @@
-import type { ElementBlendMode, ElementKind } from "@/types/edit-doc";
+import type { ElementBlendMode, ElementKind, ElementTextAlign } from "@/types/edit-doc";
+
+export interface ElementFontOption {
+  id: string;
+  label: string;
+  cssFamily: string;
+  category: "Sans" | "Display" | "Serif" | "Indic" | "Mono";
+  /** Optional Google Fonts family spec for headless Remotion MP4 export */
+  googleFontSpec?: string;
+}
+
+export const ELEMENT_FONT_FAMILIES: ElementFontOption[] = [
+  { id: "space-grotesk", label: "Space Grotesk", cssFamily: "var(--font-space-grotesk), 'Space Grotesk', sans-serif", category: "Sans", googleFontSpec: "Space+Grotesk:wght@400;500;600;700" },
+  { id: "inter", label: "Inter", cssFamily: "var(--font-inter), 'Inter', sans-serif", category: "Sans", googleFontSpec: "Inter:wght@400;500;600;700;800;900" },
+  { id: "poppins", label: "Poppins", cssFamily: "var(--font-poppins), 'Poppins', sans-serif", category: "Sans", googleFontSpec: "Poppins:wght@400;500;600;700;800" },
+  { id: "montserrat", label: "Montserrat", cssFamily: "var(--font-montserrat), 'Montserrat', sans-serif", category: "Sans", googleFontSpec: "Montserrat:wght@400;500;600;700;800;900" },
+  { id: "bebas-neue", label: "Bebas Neue", cssFamily: "var(--font-bebas-neue), 'Bebas Neue', sans-serif", category: "Display", googleFontSpec: "Bebas+Neue" },
+  { id: "oswald", label: "Oswald", cssFamily: "var(--font-oswald), 'Oswald', sans-serif", category: "Display", googleFontSpec: "Oswald:wght@400;500;600;700" },
+  { id: "playfair-display", label: "Playfair Display", cssFamily: "var(--font-playfair-display), 'Playfair Display', Georgia, serif", category: "Serif", googleFontSpec: "Playfair+Display:wght@400;500;600;700;800" },
+  { id: "instrument-serif", label: "Instrument Serif", cssFamily: "var(--font-instrument-serif), 'Instrument Serif', Georgia, serif", category: "Serif", googleFontSpec: "Instrument+Serif:ital@0;1" },
+  { id: "georgia", label: "Georgia", cssFamily: "Georgia, 'Times New Roman', serif", category: "Serif" },
+  { id: "noto-gujarati", label: "Noto Sans Gujarati", cssFamily: "var(--font-noto-sans-gujarati), 'Noto Sans Gujarati', sans-serif", category: "Indic", googleFontSpec: "Noto+Sans+Gujarati:wght@400;600;700;800" },
+  { id: "noto-devanagari", label: "Noto Sans Hindi", cssFamily: "var(--font-noto-sans-devanagari), 'Noto Sans Devanagari', sans-serif", category: "Indic", googleFontSpec: "Noto+Sans+Devanagari:wght@400;600;700;800" },
+  { id: "mono", label: "Monospace", cssFamily: "ui-monospace, 'SFMono-Regular', Menlo, monospace", category: "Mono" },
+];
+
+export function getElementFontCss(fontId?: string): string {
+  if (!fontId) return "var(--font-space-grotesk), 'Space Grotesk', sans-serif";
+  const match = ELEMENT_FONT_FAMILIES.find((f) => f.id === fontId);
+  return match?.cssFamily ?? fontId;
+}
+
+export function buildGoogleFontsHref(fontIds: Array<string | undefined>): string | null {
+  const specs = Array.from(
+    new Set(
+      fontIds
+        .map((id) => ELEMENT_FONT_FAMILIES.find((f) => f.id === id)?.googleFontSpec)
+        .filter((s): s is string => Boolean(s))
+    )
+  );
+  if (specs.length === 0) return null;
+  return `https://fonts.googleapis.com/css2?${specs.map((s) => `family=${s}`).join("&")}&display=swap`;
+}
 
 export interface ElementPreset {
   id: string;
@@ -13,7 +55,27 @@ export interface ElementPreset {
   defaultLabel?: string;
   supportsLabel?: boolean;
   defaultStrokeWidth?: number;
+  defaultFontFamily?: string;
+  defaultFontSize?: number;
+  defaultFontWeight?: number;
+  defaultTextAlign?: ElementTextAlign;
+  defaultLetterSpacing?: number;
+  defaultLineHeight?: number;
+  defaultTextShadow?: boolean;
+  defaultTextBgColor?: string;
 }
+
+export const TEXT_PRESETS: ElementPreset[] = [
+  { id: "text-heading", kind: "text", name: "Bold Heading", keywords: ["title", "headline", "text", "big"], defaultColor: "#FFFFFF", defaultAccentColor: "#FF7A45", defaultScale: 0.82, defaultOpacity: 1, defaultLabel: "YOUR HEADING", supportsLabel: true, defaultFontFamily: "bebas-neue", defaultFontSize: 108, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 2, defaultLineHeight: 1.02, defaultTextShadow: true },
+  { id: "text-subheading", kind: "text", name: "Clean Subheading", keywords: ["subtitle", "caption", "text", "modern"], defaultColor: "#F4F4F6", defaultAccentColor: "#0B0B0F", defaultScale: 0.78, defaultOpacity: 1, defaultLabel: "Add a crisp subheading", supportsLabel: true, defaultFontFamily: "poppins", defaultFontSize: 58, defaultFontWeight: 600, defaultTextAlign: "center", defaultLetterSpacing: 0, defaultLineHeight: 1.2, defaultTextShadow: true },
+  { id: "text-hook-pill", kind: "text", name: "Hook Highlight", keywords: ["pill", "box", "hook", "viral"], defaultColor: "#FFFFFF", defaultAccentColor: "#0B0B0F", defaultScale: 0.76, defaultOpacity: 1, defaultLabel: "WAIT FOR THIS", supportsLabel: true, defaultFontFamily: "montserrat", defaultFontSize: 60, defaultFontWeight: 800, defaultTextAlign: "center", defaultLetterSpacing: 1, defaultLineHeight: 1.15, defaultTextShadow: false, defaultTextBgColor: "#FF3D77" },
+  { id: "text-serif-title", kind: "text", name: "Editorial Serif", keywords: ["luxury", "aesthetic", "serif", "minimal"], defaultColor: "#FFFFFF", defaultAccentColor: "#FBBF24", defaultScale: 0.82, defaultOpacity: 1, defaultLabel: "Timeless Story", supportsLabel: true, defaultFontFamily: "playfair-display", defaultFontSize: 82, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 0, defaultLineHeight: 1.1, defaultTextShadow: true },
+  { id: "text-oswald-impact", kind: "text", name: "Impact Banner", keywords: ["reel", "punch", "tall", "condensed"], defaultColor: "#FDE047", defaultAccentColor: "#0B0B0F", defaultScale: 0.84, defaultOpacity: 1, defaultLabel: "TOP 3 TIPS", supportsLabel: true, defaultFontFamily: "oswald", defaultFontSize: 96, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 1, defaultLineHeight: 1.05, defaultTextShadow: true },
+  { id: "text-gujarati", kind: "text", name: "Gujarati Title", keywords: ["gujarati", "guj", "indic", "text"], defaultColor: "#FFFFFF", defaultAccentColor: "#FF7A45", defaultScale: 0.82, defaultOpacity: 1, defaultLabel: "તમારું ટાઈટલ", supportsLabel: true, defaultFontFamily: "noto-gujarati", defaultFontSize: 70, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 0, defaultLineHeight: 1.25, defaultTextShadow: true },
+  { id: "text-hindi", kind: "text", name: "Hindi Title", keywords: ["hindi", "devanagari", "indic", "text"], defaultColor: "#FFFFFF", defaultAccentColor: "#FF7A45", defaultScale: 0.82, defaultOpacity: 1, defaultLabel: "आपका टाइटल", supportsLabel: true, defaultFontFamily: "noto-devanagari", defaultFontSize: 70, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 0, defaultLineHeight: 1.25, defaultTextShadow: true },
+  { id: "text-mono-tag", kind: "text", name: "Mono Tag", keywords: ["code", "tag", "timestamp", "minimal"], defaultColor: "#34D399", defaultAccentColor: "#052E16", defaultScale: 0.62, defaultOpacity: 1, defaultLabel: "// TIP 01", supportsLabel: true, defaultFontFamily: "mono", defaultFontSize: 48, defaultFontWeight: 700, defaultTextAlign: "center", defaultLetterSpacing: 2, defaultLineHeight: 1.2, defaultTextShadow: false, defaultTextBgColor: "#09090F" },
+  { id: "text-body", kind: "text", name: "Body Text", keywords: ["paragraph", "note", "desc", "text"], defaultColor: "#F4F4F6", defaultAccentColor: "#0B0B0F", defaultScale: 0.78, defaultOpacity: 0.96, defaultLabel: "Write your message here", supportsLabel: true, defaultFontFamily: "inter", defaultFontSize: 46, defaultFontWeight: 500, defaultTextAlign: "center", defaultLetterSpacing: 0, defaultLineHeight: 1.32, defaultTextShadow: true },
+];
 
 export const SHAPE_PRESETS: ElementPreset[] = [
   { id: "shape-square", kind: "shape", name: "Square", keywords: ["box", "rect", "block"], defaultColor: "#FF7A45", defaultAccentColor: "#FFFFFF", defaultScale: 0.28, defaultOpacity: 0.92, defaultStrokeWidth: 0 },
@@ -82,6 +144,7 @@ export const VIDEO_PRESETS: ElementPreset[] = [
 ];
 
 export const ALL_ELEMENT_PRESETS: ElementPreset[] = [
+  ...TEXT_PRESETS,
   ...SHAPE_PRESETS,
   ...GRAPHIC_PRESETS,
   ...PHOTO_PRESETS,

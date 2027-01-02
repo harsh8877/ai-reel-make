@@ -1204,13 +1204,15 @@ export function EditorTimeline({
                       #{layerNum || "?"}
                     </span>
                     <span className="truncate">
-                      {el.kind === "video"
-                        ? "▶ "
-                        : el.kind === "photo"
-                          ? "▣ "
-                          : el.kind === "graphic"
-                            ? "✦ "
-                            : "◆ "}
+                      {el.kind === "text"
+                        ? "T "
+                        : el.kind === "video"
+                          ? "▶ "
+                          : el.kind === "photo"
+                            ? "▣ "
+                            : el.kind === "graphic"
+                              ? "✦ "
+                              : "◆ "}
                       {el.name}
                     </span>
                   </button>

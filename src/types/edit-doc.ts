@@ -259,9 +259,11 @@ export interface BgRemovalConfig {
   transparentVideoUrl?: string;
 }
 
-export type ElementKind = "shape" | "graphic" | "photo" | "video";
+export type ElementKind = "shape" | "graphic" | "photo" | "video" | "text";
 
 export type ElementBlendMode = "normal" | "screen" | "overlay" | "multiply";
+
+export type ElementTextAlign = "left" | "center" | "right";
 
 export interface ElementOverlayItem {
   id: string;
@@ -290,6 +292,18 @@ export interface ElementOverlayItem {
   /** Layer order relative to image overlays & B-roll ("behind" < image < "front" < subtitles). */
   layer?: "behind" | "front";
   label?: string;
+  /** Font family ID for text elements and shape/badge labels */
+  fontFamily?: string;
+  /** Base font size in 1080×1920 composition px (for `text` elements) */
+  fontSize?: number;
+  /** CSS font weight (400..900) */
+  fontWeight?: number;
+  textAlign?: ElementTextAlign;
+  letterSpacing?: number;
+  lineHeight?: number;
+  textShadow?: boolean;
+  /** Optional background box/pill color behind text */
+  textBgColor?: string;
 }
 
 /**

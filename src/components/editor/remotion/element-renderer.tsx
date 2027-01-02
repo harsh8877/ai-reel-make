@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { Img, OffthreadVideo } from "remotion";
-import type { ElementOverlayItem } from "@/types/edit-doc";
+import { buildGoogleFontsHref, getElementFontCss } from "./element-catalog";
+import type { ElementOverlayItem, ElementTextAlign } from "@/types/edit-doc";
 
 interface ElementVisualProps {
   presetId: string;
@@ -14,6 +15,14 @@ interface ElementVisualProps {
   frame?: number;
   fps?: number;
   isPreview?: boolean;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number;
+  textAlign?: ElementTextAlign;
+  letterSpacing?: number;
+  lineHeight?: number;
+  textShadow?: boolean;
+  textBgColor?: string;
 }
 
 // Deterministic pseudo-random helper (safe for Remotion SSR/worker renders)
@@ -37,8 +46,57 @@ export function ElementVisual({
   frame = 0,
   fps = 30,
   isPreview = false,
+  fontFamily,
+  fontSize,
+  fontWeight,
+  textAlign = "center",
+  letterSpacing,
+  lineHeight,
+  textShadow = true,
+  textBgColor,
 }: ElementVisualProps) {
   const t = frame / Math.max(1, fps);
+  const resolvedFont = fontFamily ? getElementFontCss(fontFamily) : undefined;
+
+  /* ------------------------------- TEXT ----------------------------------- */
+  if (presetId.startsWith("text-")) {
+    const resolvedSize = isPreview
+      ? Math.max(10, Math.min(18, Math.round((fontSize ?? 72) * 0.16)))
+      : fontSize ?? 72;
+    const resolvedSpacing = isPreview ? 0 : letterSpacing ?? 0;
+    const hasBg = Boolean(textBgColor && textBgColor.trim());
+
+    return (
+      <div
+        style={{
+          width: "100%",
+          fontFamily: resolvedFont ?? "var(--font-space-grotesk), 'Space Grotesk', sans-serif",
+          fontSize: resolvedSize,
+          fontWeight: fontWeight ?? 700,
+          textAlign,
+          letterSpacing: `${resolvedSpacing}px`,
+          lineHeight: lineHeight ?? 1.15,
+          color,
+          whiteSpace: isPreview ? "nowrap" : "pre-wrap",
+          overflow: isPreview ? "hidden" : "visible",
+          textOverflow: isPreview ? "ellipsis" : "clip",
+          wordBreak: "break-word",
+          padding: hasBg ? (isPreview ? "3px 6px" : "16px 28px") : 0,
+          borderRadius: hasBg ? (isPreview ? 6 : 20) : 0,
+          backgroundColor: hasBg ? textBgColor : "transparent",
+          textShadow: textShadow
+            ? isPreview
+              ? "0 1px 4px rgba(0,0,0,0.55)"
+              : "0 10px 30px rgba(0,0,0,0.65), 0 2px 6px rgba(0,0,0,0.5)"
+            : "none",
+          WebkitTextStroke:
+            !isPreview && strokeWidth > 0 ? `${strokeWidth}px ${accentColor}` : undefined,
+        }}
+      >
+        {label || "Your Text"}
+      </div>
+    );
+  }
 
   // Uploaded photo / shape / graphic image asset
   if (
@@ -136,6 +194,7 @@ export function ElementVisual({
               background: color,
               color: accentColor,
               border: sw > 0 ? `${sw}px solid ${accentColor}` : undefined,
+              fontFamily: resolvedFont,
               fontWeight: 800,
               fontSize: isPreview ? 10 : 38,
               letterSpacing: "0.06em",
@@ -222,6 +281,7 @@ export function ElementVisual({
                 top: "44%",
                 transform: "translateY(-50%)",
                 textAlign: "center",
+                fontFamily: resolvedFont,
                 color: accentColor,
                 fontWeight: 800,
                 fontSize: isPreview ? 10 : 42,
@@ -273,6 +333,7 @@ export function ElementVisual({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
+                fontFamily: resolvedFont,
                 color: accentColor,
                 fontWeight: 800,
                 fontSize: isPreview ? 9 : 36,
@@ -340,6 +401,7 @@ export function ElementVisual({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
+                fontFamily: resolvedFont,
                 color: accentColor,
                 fontWeight: 900,
                 fontSize: isPreview ? 10 : 48,
@@ -366,6 +428,7 @@ export function ElementVisual({
               borderRadius: 999,
               background: color,
               color: accentColor,
+              fontFamily: resolvedFont,
               fontWeight: 900,
               fontSize: isPreview ? 10 : 42,
               textAlign: "center",
@@ -386,6 +449,7 @@ export function ElementVisual({
               borderRadius: isPreview ? 6 : 18,
               background: color,
               color: accentColor,
+              fontFamily: resolvedFont,
               fontWeight: 900,
               fontSize: isPreview ? 11 : 48,
               textAlign: "center",
@@ -406,6 +470,7 @@ export function ElementVisual({
               borderRadius: isPreview ? 6 : 18,
               background: color,
               color: accentColor,
+              fontFamily: resolvedFont,
               fontWeight: 900,
               fontSize: isPreview ? 9 : 42,
               textAlign: "center",
@@ -751,8 +816,11 @@ export function ElementCanvasLayer({
   // Unified global layer stack WITHOUT isolated wrapper divs so mix-blend-mode works
   // directly against the main video AND #1 > #2 > #3 > #4 holds across ALL overlays
   // (Subtitles, Brand Logo, Effects, Shapes, Graphics, Photos, Videos, Images, B-Roll, HUD, Skill).
+  const googleFontsHref = buildGoogleFontsHref(elements.map((el) => el.fontFamily));
+
   return (
     <>
+      {googleFontsHref && <link rel="stylesheet" href={googleFontsHref} />}
       {elements.map((el, index) => {
         if (frame < el.from || frame > el.to) return null;
         const local = frame - el.from;
@@ -817,6 +885,14 @@ export function ElementCanvasLayer({
               url={el.url}
               frame={frame}
               fps={fps}
+              fontFamily={el.fontFamily}
+              fontSize={el.fontSize}
+              fontWeight={el.fontWeight}
+              textAlign={el.textAlign}
+              letterSpacing={el.letterSpacing}
+              lineHeight={el.lineHeight}
+              textShadow={el.textShadow}
+              textBgColor={el.textBgColor}
             />
           </div>
         );
