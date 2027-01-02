@@ -28,7 +28,12 @@ export const DEFAULT_COVER_CONFIG: CoverConfig = {
   scrimOpacity: 0.45,
 };
 import { DEFAULT_CROP_CONFIG } from "@/lib/crop-math";
-import { getOrderedLayers } from "@/lib/layer-order";
+import {
+  appendLayersToOrder,
+  getOrderedLayers,
+  moveElementLayerRelativeToImages,
+  removeLayersFromOrder,
+} from "@/lib/layer-order";
 import { clamp } from "@/lib/format";
 
 /**
@@ -438,10 +443,14 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     const total = get().totalFrames;
     const from = clamp(Math.round(overlay.from), 0, Math.max(0, total - 10));
     const to = clamp(Math.round(overlay.to), from + 10, total);
-    get().mutateDoc((draft) => ({
-      ...draft,
-      imageOverlays: [...(draft.imageOverlays ?? []), { ...overlay, from, to }],
-    }));
+    get().mutateDoc((draft) => {
+      const layerOrder = appendLayersToOrder(draft, [`img:${overlay.id}`]);
+      return {
+        ...draft,
+        imageOverlays: [...(draft.imageOverlays ?? []), { ...overlay, from, to }],
+        layerOrder,
+      };
+    });
   },
 
   updateImageOverlay: (id, patch) => {
@@ -461,6 +470,7 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     get().mutateDoc((draft) => ({
       ...draft,
       imageOverlays: (draft.imageOverlays ?? []).filter((img) => img.id !== id),
+      layerOrder: removeLayersFromOrder(draft, [`img:${id}`]),
     }));
   },
 
@@ -468,29 +478,41 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     const total = get().totalFrames;
     const from = clamp(Math.round(element.from), 0, Math.max(0, total - 10));
     const to = clamp(Math.round(element.to), from + 10, total);
-    get().mutateDoc((draft) => ({
-      ...draft,
-      elements: [...(draft.elements ?? []), { ...element, from, to }],
-    }));
+    get().mutateDoc((draft) => {
+      const layerOrder = appendLayersToOrder(draft, [`el:${element.id}`]);
+      return {
+        ...draft,
+        elements: [...(draft.elements ?? []), { ...element, from, to }],
+        layerOrder,
+      };
+    });
   },
 
   updateElement: (id, patch) => {
     const total = get().totalFrames;
-    get().mutateDoc((draft) => ({
-      ...draft,
-      elements: (draft.elements ?? []).map((el) => {
+    get().mutateDoc((draft) => {
+      const nextElements = (draft.elements ?? []).map((el) => {
         if (el.id !== id) return el;
         const from = patch.from !== undefined ? clamp(Math.round(patch.from), 0, total - 10) : el.from;
         const to = patch.to !== undefined ? clamp(Math.round(patch.to), from + 10, total) : el.to;
         return { ...el, ...patch, from, to };
-      }),
-    }));
+      });
+      const layerOrder = patch.layer
+        ? moveElementLayerRelativeToImages(draft, id, patch.layer)
+        : draft.layerOrder;
+      return {
+        ...draft,
+        elements: nextElements,
+        layerOrder,
+      };
+    });
   },
 
   removeElement: (id) => {
     get().mutateDoc((draft) => ({
       ...draft,
       elements: (draft.elements ?? []).filter((el) => el.id !== id),
+      layerOrder: removeLayersFromOrder(draft, [`el:${id}`]),
     }));
   },
 
@@ -587,10 +609,14 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     const total = get().totalFrames;
     const from = clamp(Math.round(effect.from), 0, total - 10);
     const to = clamp(Math.round(effect.to), from + 10, total);
-    get().mutateDoc((draft) => ({
-      ...draft,
-      effects: [...draft.effects, { ...effect, from, to }],
-    }));
+    get().mutateDoc((draft) => {
+      const layerOrder = appendLayersToOrder(draft, [`fx:${effect.id}`]);
+      return {
+        ...draft,
+        effects: [...draft.effects, { ...effect, from, to }],
+        layerOrder,
+      };
+    });
   },
 
   updateEffect: (id, patch) => {
@@ -616,6 +642,7 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     get().mutateDoc((draft) => ({
       ...draft,
       effects: draft.effects.filter((fx) => fx.id !== id),
+      layerOrder: removeLayersFromOrder(draft, [`fx:${id}`]),
     }));
   },
 
@@ -646,6 +673,9 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
     const spec = COLOUR_PRESETS[skill.colourPreset] ?? COLOUR_PRESETS.natural;
     get().mutateDoc((draft) => {
       // Remove any previously applied skill-scoped effects so switching skills stays clean
+      const removedSkillKeys = draft.effects
+        .filter((fx) => fx.id.startsWith("fx-skill-"))
+        .map((fx) => `fx:${fx.id}`);
       const nonSkillEffects = draft.effects.filter((fx) => !fx.id.startsWith("fx-skill-"));
       const skillEffects: EffectItem[] = skill.effects.map((type, idx) => ({
         id: `fx-skill-${skill.id}-${type}-${idx}`,
@@ -654,6 +684,15 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
         to: Math.max(draft.trim.from + 10, Math.min(draft.trim.to, total)),
         params: {},
       }));
+      const baseDraft = {
+        ...draft,
+        effects: nonSkillEffects,
+        layerOrder: removeLayersFromOrder(draft, removedSkillKeys),
+      };
+      const layerOrder = appendLayersToOrder(
+        baseDraft,
+        skillEffects.map((fx) => `fx:${fx.id}`)
+      );
       return {
         ...draft,
         skillOverlay: skill.id,
@@ -663,63 +702,94 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
           preset: skill.colourPreset,
         },
         effects: [...nonSkillEffects, ...skillEffects],
+        layerOrder,
       };
     });
   },
 
   clearSkill: () => {
-    get().mutateDoc((draft) => ({
-      ...draft,
-      skillOverlay: null,
-      effects: draft.effects.filter((fx) => !fx.id.startsWith("fx-skill-")),
-      colour: {
-        ...COLOUR_PRESETS.natural.values,
-        strength: 100,
-        preset: "natural",
-      },
-    }));
+    get().mutateDoc((draft) => {
+      const removedKeys = [
+        ...draft.effects
+          .filter((fx) => fx.id.startsWith("fx-skill-"))
+          .map((fx) => `fx:${fx.id}`),
+        "sys:skill",
+      ];
+      return {
+        ...draft,
+        skillOverlay: null,
+        effects: draft.effects.filter((fx) => !fx.id.startsWith("fx-skill-")),
+        layerOrder: removeLayersFromOrder(draft, removedKeys),
+        colour: {
+          ...COLOUR_PRESETS.natural.values,
+          strength: 100,
+          preset: "natural",
+        },
+      };
+    });
   },
 
   applyCustomSkill: (skill) => {
-    get().mutateDoc((draft) => ({
-      ...draft,
-      skillOverlay: skill.baseSkillId ?? null,
-      ...(skill.colour
-        ? {
-            colour: {
-              ...draft.colour,
-              ...skill.colour,
-            },
-          }
-        : {}),
-      ...(skill.subtitleStyle
-        ? {
-            subtitleStyle: {
-              ...draft.subtitleStyle,
-              ...skill.subtitleStyle,
-            },
-          }
-        : {}),
-      ...(skill.audioMix
-        ? {
-            audioMix: {
-              speechVolume: draft.audioMix?.speechVolume ?? 1,
-              targetLufs: draft.audioMix?.targetLufs ?? -14,
-              ...skill.audioMix,
-            },
-          }
-        : {}),
-      ...(Array.isArray(skill.effects)
-        ? {
-            effects: skill.effects.map((fx, idx) => ({
-              ...fx,
-              id: `fx-custom-${Date.now()}-${idx}`,
-              from: clamp(fx.from, 0, Math.max(0, draft.trim.to - 10)),
-              to: clamp(fx.to, 10, draft.trim.to),
-            })),
-          }
-        : {}),
-    }));
+    get().mutateDoc((draft) => {
+      const nextEffects = Array.isArray(skill.effects)
+        ? skill.effects.map((fx, idx) => ({
+            ...fx,
+            id: `fx-custom-${Date.now()}-${idx}`,
+            from: clamp(fx.from, 0, Math.max(0, draft.trim.to - 10)),
+            to: clamp(fx.to, 10, draft.trim.to),
+          }))
+        : null;
+      let nextLayerOrder = draft.layerOrder;
+      if (nextEffects) {
+        const cleaned = {
+          ...draft,
+          effects: [],
+          layerOrder: removeLayersFromOrder(
+            draft,
+            draft.effects.map((fx) => `fx:${fx.id}`)
+          ),
+        };
+        nextLayerOrder = appendLayersToOrder(
+          cleaned,
+          nextEffects.map((fx) => `fx:${fx.id}`)
+        );
+      }
+      return {
+        ...draft,
+        skillOverlay: skill.baseSkillId ?? null,
+        ...(skill.colour
+          ? {
+              colour: {
+                ...draft.colour,
+                ...skill.colour,
+              },
+            }
+          : {}),
+        ...(skill.subtitleStyle
+          ? {
+              subtitleStyle: {
+                ...draft.subtitleStyle,
+                ...skill.subtitleStyle,
+              },
+            }
+          : {}),
+        ...(skill.audioMix
+          ? {
+              audioMix: {
+                speechVolume: draft.audioMix?.speechVolume ?? 1,
+                targetLufs: draft.audioMix?.targetLufs ?? -14,
+                ...skill.audioMix,
+              },
+            }
+          : {}),
+        ...(nextEffects
+          ? {
+              effects: nextEffects,
+              layerOrder: nextLayerOrder,
+            }
+          : {}),
+      };
+    });
   },
 
   applyTransliteration: ({ words, bilingualWords, scriptMode, emphasisWords }) => {
@@ -737,10 +807,17 @@ export const useEditDocStore = create<EditDocStoreState>((set, get) => ({
   },
 
   addBrollOverlays: (items) => {
-    get().mutateDoc((draft) => ({
-      ...draft,
-      imageOverlays: [...(draft.imageOverlays ?? []), ...items],
-    }));
+    get().mutateDoc((draft) => {
+      const layerOrder = appendLayersToOrder(
+        draft,
+        items.map((item) => `img:${item.id}`)
+      );
+      return {
+        ...draft,
+        imageOverlays: [...(draft.imageOverlays ?? []), ...items],
+        layerOrder,
+      };
+    });
   },
 
   addAudioTracks: (tracks) => {

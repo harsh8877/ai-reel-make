@@ -753,67 +753,6 @@ export function EditorTimeline({
         );
       })()}
 
-      {/* Unified Global Layer Order Strip (all overlays: Subs, Elements, Images, B-Roll, FX, HUD, Skill) */}
-      {layersOpen && (() => {
-        const orderedLayers = getOrderedLayers(doc);
-        return (
-          <div className="shrink-0 border-b border-rc-border bg-rc-surface/95 px-3 py-2 sm:px-4">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-rc-text">
-                <Layers className="h-3.5 w-3.5 text-rc-accent-start" aria-hidden="true" />
-                All Layers ({orderedLayers.length})
-              </span>
-              <span className="text-[10px] text-rc-muted">
-                #1 Front → #{orderedLayers.length} Back (applies to preview &amp; MP4 export)
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {orderedLayers.map((layer, index) => (
-                <div
-                  key={layer.key}
-                  className="flex items-center gap-1 rounded-lg border border-rc-border bg-rc-bg/85 px-2 py-1 text-[10.5px]"
-                >
-                  <span className="font-mono text-[9.5px] font-bold text-[#FF9566]">
-                    #{index + 1}
-                  </span>
-                  <span className="rounded bg-rc-raised px-1 py-0.5 text-[8.5px] font-semibold uppercase text-rc-muted">
-                    {layer.badge}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (layer.from !== undefined) onSeek(layer.from);
-                    }}
-                    className="max-w-30 truncate text-left font-medium text-rc-text hover:text-[#FF9566]"
-                    title={layer.label}
-                  >
-                    {layer.label}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === 0}
-                    aria-label={`Move ${layer.label} forward`}
-                    onClick={() => moveCanvasLayer(layer.key, "up")}
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
-                  >
-                    <ArrowUp className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index === orderedLayers.length - 1}
-                    aria-label={`Move ${layer.label} backward`}
-                    onClick={() => moveCanvasLayer(layer.key, "down")}
-                    className="inline-flex h-5 w-5 items-center justify-center rounded text-rc-muted hover:bg-white/10 hover:text-rc-text disabled:opacity-25"
-                  >
-                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })()}
-
       {/* Zoomable scrollable tracks */}
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto px-3 py-2.5 sm:px-4">
         <div
@@ -992,8 +931,14 @@ export function EditorTimeline({
 
           {/* Draggable & Resizable Effects Tracks (stacked cleanly when overlapping) */}
           {(() => {
+            const globalOrder = getOrderedLayers(doc).map((l) => l.key);
+            const sortedEffects = [...doc.effects].sort((a, b) => {
+              const ai = globalOrder.indexOf(`fx:${a.id}`);
+              const bi = globalOrder.indexOf(`fx:${b.id}`);
+              return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+            });
             const lanes: Array<typeof doc.effects> = [];
-            for (const fx of doc.effects) {
+            for (const fx of sortedEffects) {
               let placed = false;
               for (const lane of lanes) {
                 const overlaps = lane.some((other) => fx.from < other.to && fx.to > other.from);
@@ -1020,6 +965,7 @@ export function EditorTimeline({
                     2,
                     ((live.to - live.from) / safeTotal) * 100,
                   );
+                  const layerNum = globalOrder.indexOf(`fx:${fx.id}`) + 1;
 
                   return (
                     <div
@@ -1030,7 +976,7 @@ export function EditorTimeline({
                         borderColor: `${def.color}AA`,
                         backgroundColor: `${def.color}2E`,
                       }}
-                      title={`${def.label}: ${live.from}f → ${live.to}f (drag to move, edges to resize)`}
+                      title={`Layer #${layerNum || "?"}: ${def.label}: ${live.from}f → ${live.to}f (drag to move, edges to resize)`}
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         const originFrame = frameFromClientX(e.clientX);
@@ -1042,7 +988,7 @@ export function EditorTimeline({
                           initialTo: fx.to,
                         });
                       }}
-                      className="absolute inset-y-0.5 flex cursor-grab items-center justify-center overflow-hidden rounded-[5px] border px-2 active:cursor-grabbing"
+                      className="absolute inset-y-0.5 flex cursor-grab items-center justify-center gap-1 overflow-hidden rounded-[5px] border px-2 active:cursor-grabbing"
                     >
                       <button
                         type="button"
@@ -1061,6 +1007,11 @@ export function EditorTimeline({
                         style={{ backgroundColor: def.color }}
                         className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-75 hover:opacity-100"
                       />
+                      {layerNum > 0 && (
+                        <span className="pointer-events-none shrink-0 font-mono text-[8.5px] font-bold text-white/85">
+                          #{layerNum}
+                        </span>
+                      )}
                       <span className="pointer-events-none truncate font-mono text-[9px] font-semibold text-white/95">
                         {def.label}
                       </span>
@@ -1173,7 +1124,12 @@ export function EditorTimeline({
           {/* Draggable Image / B-Roll Overlays (each in its own row, with global layer #) */}
           {(doc.imageOverlays ?? []).length > 0 && (() => {
             const globalOrder = getOrderedLayers(doc).map((l) => l.key);
-            return (doc.imageOverlays ?? []).map((img) => {
+            const sortedImages = [...(doc.imageOverlays ?? [])].sort((a, b) => {
+              const ai = globalOrder.indexOf(`img:${a.id}`);
+              const bi = globalOrder.indexOf(`img:${b.id}`);
+              return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+            });
+            return sortedImages.map((img) => {
               const left = (img.from / safeTotal) * 100;
               const width = Math.max(
                 1.5,
@@ -1220,7 +1176,12 @@ export function EditorTimeline({
           {/* Canva-style Stacked Element Layers (with global layer #) */}
           {(doc.elements ?? []).length > 0 && (() => {
             const globalOrder = getOrderedLayers(doc).map((l) => l.key);
-            return (doc.elements ?? []).map((el) => {
+            const sortedElements = [...(doc.elements ?? [])].sort((a, b) => {
+              const ai = globalOrder.indexOf(`el:${a.id}`);
+              const bi = globalOrder.indexOf(`el:${b.id}`);
+              return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+            });
+            return sortedElements.map((el) => {
               const left = (el.from / safeTotal) * 100;
               const width = Math.max(
                 1.5,

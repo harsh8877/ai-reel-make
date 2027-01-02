@@ -137,3 +137,104 @@ export function getLayerZIndex(
 ): number {
   return zMap.get(key) ?? fallback;
 }
+
+function isOverlayLayerKey(key: string): boolean {
+  return key.startsWith("el:") || key.startsWith("img:") || key.startsWith("fx:");
+}
+
+/**
+ * Locks in current layer order and appends newly added overlay keys strictly
+ * BEHIND all existing overlay layers (#1 stays on top, #2 behind #1, #3 behind #1 & #2, etc.),
+ * regardless of whether items are elements, images/B-roll, or effects.
+ * Call this on `doc` BEFORE pushing the new item(s) into their collection array.
+ */
+export function appendLayersToOrder(doc: EditDoc, newKeys: string[]): string[] {
+  const uniqueNew = Array.from(new Set(newKeys.filter(Boolean)));
+  if (uniqueNew.length === 0) {
+    return getOrderedLayers(doc).map((l) => l.key);
+  }
+
+  const newSet = new Set(uniqueNew);
+  const current = getOrderedLayers(doc)
+    .map((l) => l.key)
+    .filter((k) => !newSet.has(k));
+
+  let lastOverlayIdx = -1;
+  for (let i = 0; i < current.length; i++) {
+    if (isOverlayLayerKey(current[i]!)) {
+      lastOverlayIdx = i;
+    }
+  }
+
+  let insertIdx: number;
+  if (lastOverlayIdx >= 0) {
+    insertIdx = lastOverlayIdx + 1;
+  } else {
+    const hudOrSkillIdx = current.findIndex((k) => k === "sys:hud" || k === "sys:skill");
+    insertIdx = hudOrSkillIdx >= 0 ? hudOrSkillIdx : current.length;
+  }
+
+  const next = [...current];
+  next.splice(insertIdx, 0, ...uniqueNew);
+  return next;
+}
+
+/**
+ * Removes deleted layer keys from an explicit `doc.layerOrder` array.
+ */
+export function removeLayersFromOrder(
+  doc: EditDoc,
+  removedKeys: string[]
+): string[] | undefined {
+  if (!doc.layerOrder || doc.layerOrder.length === 0 || removedKeys.length === 0) {
+    return doc.layerOrder;
+  }
+  const removed = new Set(removedKeys);
+  return doc.layerOrder.filter((k) => !removed.has(k));
+}
+
+/**
+ * Moves an element layer behind or in front of image overlays (or other overlays
+ * when no image overlays exist) inside the unified global layer order.
+ */
+export function moveElementLayerRelativeToImages(
+  doc: EditDoc,
+  elementId: string,
+  position: "behind" | "front"
+): string[] {
+  const key = `el:${elementId}`;
+  const current = getOrderedLayers(doc)
+    .map((l) => l.key)
+    .filter((k) => k !== key);
+
+  if (position === "behind") {
+    let targetIdx = -1;
+    for (let i = 0; i < current.length; i++) {
+      if (current[i]!.startsWith("img:")) targetIdx = i;
+    }
+    if (targetIdx === -1) {
+      for (let i = 0; i < current.length; i++) {
+        if (isOverlayLayerKey(current[i]!)) targetIdx = i;
+      }
+    }
+    if (targetIdx >= 0) {
+      current.splice(targetIdx + 1, 0, key);
+    } else {
+      const hudOrSkillIdx = current.findIndex((k) => k === "sys:hud" || k === "sys:skill");
+      current.splice(hudOrSkillIdx >= 0 ? hudOrSkillIdx : current.length, 0, key);
+    }
+    return current;
+  }
+
+  let frontIdx = current.findIndex((k) => k.startsWith("img:"));
+  if (frontIdx === -1) {
+    frontIdx = current.findIndex((k) => isOverlayLayerKey(k));
+  }
+  if (frontIdx >= 0) {
+    current.splice(frontIdx, 0, key);
+  } else {
+    const hudOrSkillIdx = current.findIndex((k) => k === "sys:hud" || k === "sys:skill");
+    current.splice(hudOrSkillIdx >= 0 ? hudOrSkillIdx : current.length, 0, key);
+  }
+  return current;
+}
