@@ -1121,6 +1121,7 @@ clipRouter.post(
       // Also generate a true alpha foreground cutout so shapes/overlays placed behind
       // the subject appear behind the person/product while captions stay on top.
       let savedTransparentKey: string | undefined = previousTransparentKey;
+      let alphaWarning: string | undefined;
       try {
         await renderTransparentWebmCutout({
           inputVideoPath: srcVideoPath,
@@ -1136,6 +1137,8 @@ clipRouter.post(
         await uploadFileToR2(outAlphaPath, newTransparentKey, "video/webm");
         savedTransparentKey = newTransparentKey;
       } catch (alphaErr) {
+        alphaWarning =
+          alphaErr instanceof Error ? alphaErr.message : "Could not render transparent subject cutout.";
         console.warn("[bg-removal] Could not render alpha subject cutout:", alphaErr);
       }
 
@@ -1153,9 +1156,26 @@ clipRouter.post(
         nextMaskKeys.delete(previousTransparentKey);
       }
 
+      let nextLayerOrder = clip.editDoc.layerOrder;
+      if (savedTransparentKey && Array.isArray(nextLayerOrder) && nextLayerOrder.length > 0) {
+        const cleaned = nextLayerOrder.filter((k) => k !== "sys:subject");
+        const firstOverlayIdx = cleaned.findIndex(
+          (k) =>
+            k.startsWith("el:") ||
+            k.startsWith("img:") ||
+            k.startsWith("fx:") ||
+            k === "sys:hud" ||
+            k === "sys:skill"
+        );
+        const insertIdx = firstOverlayIdx >= 0 ? firstOverlayIdx : cleaned.length;
+        cleaned.splice(insertIdx, 0, "sys:subject");
+        nextLayerOrder = cleaned;
+      }
+
       clip.maskKeys = Array.from(nextMaskKeys);
       clip.editDoc = {
         ...clip.editDoc,
+        ...(nextLayerOrder ? { layerOrder: nextLayerOrder } : {}),
         bgRemoval: {
           enabled: true,
           mode: body.mode,
@@ -1186,7 +1206,7 @@ clipRouter.post(
       }
 
       const signedClip = await attachSignedClipUrls(clip.toObject());
-      res.json({ clip: signedClip });
+      res.json({ clip: signedClip, ...(alphaWarning ? { alphaWarning } : {}) });
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
@@ -1214,6 +1234,7 @@ clipRouter.delete(
       const removedTransparentKey = clip.editDoc.bgRemoval.transparentVideoKey;
       clip.editDoc = {
         ...clip.editDoc,
+        layerOrder: clip.editDoc.layerOrder?.filter((k) => k !== "sys:subject"),
         bgRemoval: {
           ...clip.editDoc.bgRemoval,
           enabled: false,
@@ -1306,9 +1327,26 @@ clipRouter.post(
       }
 
       const prevBg = clip.editDoc.bgRemoval;
+      let nextLayerOrder = clip.editDoc.layerOrder;
+      if (Array.isArray(nextLayerOrder) && nextLayerOrder.length > 0) {
+        const cleaned = nextLayerOrder.filter((k) => k !== "sys:subject");
+        const firstOverlayIdx = cleaned.findIndex(
+          (k) =>
+            k.startsWith("el:") ||
+            k.startsWith("img:") ||
+            k.startsWith("fx:") ||
+            k === "sys:hud" ||
+            k === "sys:skill"
+        );
+        const insertIdx = firstOverlayIdx >= 0 ? firstOverlayIdx : cleaned.length;
+        cleaned.splice(insertIdx, 0, "sys:subject");
+        nextLayerOrder = cleaned;
+      }
+
       clip.maskKeys = Array.from(nextMaskKeys);
       clip.editDoc = {
         ...clip.editDoc,
+        ...(nextLayerOrder ? { layerOrder: nextLayerOrder } : {}),
         bgRemoval: {
           enabled: prevBg?.enabled ?? false,
           mode: body.mode,

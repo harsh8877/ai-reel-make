@@ -117,7 +117,24 @@ export function getOrderedLayers(doc: EditDoc): LayerDescriptor[] {
 
   for (const desc of defaults) {
     if (!seen.has(desc.key)) {
-      ordered.push(desc);
+      if (desc.key === "sys:subject") {
+        // When a transparent subject cutout appears on a doc whose saved layerOrder
+        // did not list it yet, place it right behind subtitles/logo and strictly IN FRONT
+        // of all overlays (el:/img:/fx:) instead of appending behind existing shapes.
+        const firstOverlayIdx = ordered.findIndex(
+          (item) =>
+            isOverlayLayerKey(item.key) ||
+            item.key === "sys:hud" ||
+            item.key === "sys:skill"
+        );
+        if (firstOverlayIdx >= 0) {
+          ordered.splice(firstOverlayIdx, 0, desc);
+        } else {
+          ordered.push(desc);
+        }
+      } else {
+        ordered.push(desc);
+      }
       seen.add(desc.key);
     }
   }

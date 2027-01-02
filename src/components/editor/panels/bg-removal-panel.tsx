@@ -214,12 +214,17 @@ export function BgRemovalPanel({ videoUrl, onClipUpdated }: BgRemovalPanelProps)
       });
       onClipUpdated(updatedClip);
 
-      toast.success(
-        "Background removed",
-        updatedClip.editDoc.bgRemoval?.transparentVideoUrl
-          ? "Shapes and overlays now sit behind your subject while captions stay on top."
-          : "Live preview and MP4 export now use your updated background."
-      );
+      if (updatedClip.editDoc.bgRemoval?.transparentVideoUrl) {
+        toast.success(
+          "Background removed",
+          "Shapes and overlays now sit behind your subject while captions stay on top."
+        );
+      } else {
+        toast.warning(
+          "Background removed (no cutout layer)",
+          "Could not generate transparent subject cutout, so shapes may still sit above the subject. Try Enable Subject Cutout."
+        );
+      }
     } catch (err) {
       toast.error(
         "Background removal failed",

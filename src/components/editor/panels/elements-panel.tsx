@@ -23,6 +23,7 @@ import { Button, ProgressBar, Slider, toast } from "@/components/ui";
 import {
   confirmAssetUpload,
   createAsset,
+  exportTransparentWebm,
   listAssets,
   uploadFileToPresignedUrl,
   type ApiAsset,
@@ -39,7 +40,7 @@ import {
   type ElementPreset,
 } from "@/components/editor/remotion/element-catalog";
 import { ElementVisual } from "@/components/editor/remotion/element-renderer";
-import { getOrderedLayers } from "@/lib/layer-order";
+import { getOrderedLayers, insertSubjectLayerInOrder } from "@/lib/layer-order";
 import { useEditDocStore } from "@/stores/edit-doc-store";
 import type { ElementBlendMode, ElementKind, ElementOverlayItem, ElementTextAlign } from "@/types/edit-doc";
 import { cn } from "@/lib/cn";
@@ -80,6 +81,8 @@ export function ElementsPanel() {
   const updateElement = useEditDocStore((s) => s.updateElement);
   const removeElement = useEditDocStore((s) => s.removeElement);
   const moveCanvasLayer = useEditDocStore((s) => s.moveCanvasLayer);
+  const mutateDoc = useEditDocStore((s) => s.mutateDoc);
+  const [fixingCutout, setFixingCutout] = React.useState(false);
 
   const [tab, setTab] = React.useState<ElementTab>("all");
   const [query, setQuery] = React.useState("");
@@ -824,9 +827,61 @@ export function ElementsPanel() {
             <span className="text-[9.5px] text-rc-muted">Global #1 Top → #{globalLayers.length} Back</span>
           </div>
           {!doc.bgRemoval?.transparentVideoUrl && (
-            <p className="rounded-lg border border-white/10 bg-rc-surface/70 px-2.5 py-2 text-[10.5px] leading-relaxed text-rc-muted">
-              To place shapes <strong className="text-rc-text">behind the bottle/person</strong> while keeping captions on top, open the <strong className="text-rc-text">BG</strong> tab and click <strong className="text-rc-text">Enable Subject Cutout</strong> (AI Object / AI Person). Without a cutout, a solid video stays behind overlays.
-            </p>
+            <div className="space-y-2 rounded-lg border border-rc-accent-start/35 bg-rc-accent-start/10 px-2.5 py-2 text-[10.5px] leading-relaxed text-rc-muted">
+              <p>
+                {doc.bgRemoval?.maskVideoKey
+                  ? "This clip's background was removed before subject cutout layering was enabled. Click below to put shapes behind the person/bottle immediately:"
+                  : "To place shapes behind the bottle/person while keeping captions on top, open the BG tab and remove background (or click Enable Subject Cutout)."}
+              </p>
+              {doc.bgRemoval?.maskVideoKey && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  fullWidth
+                  isLoading={fixingCutout}
+                  loadingText="Enabling cutout…"
+                  onClick={() => {
+                    const bg = doc.bgRemoval;
+                    if (!bg?.maskVideoKey) return;
+                    setFixingCutout(true);
+                    void exportTransparentWebm(doc.clipId, {
+                      mode: bg.mode,
+                      feather: bg.feather,
+                      keyColor: bg.keyColor,
+                      similarity: bg.similarity,
+                      smoothness: bg.smoothness,
+                      maskVideoKey: bg.maskVideoKey,
+                      maskFps: bg.maskFps,
+                    })
+                      .then((res) => {
+                        mutateDoc((draft) => {
+                          const nextDraft = {
+                            ...draft,
+                            bgRemoval: res.clip.editDoc.bgRemoval,
+                          };
+                          return {
+                            ...nextDraft,
+                            layerOrder: insertSubjectLayerInOrder(nextDraft),
+                          };
+                        });
+                        toast.success(
+                          "Subject cutout enabled",
+                          "Shapes now appear behind the video subject and caption."
+                        );
+                      })
+                      .catch((err) => {
+                        toast.error(
+                          "Could not enable subject cutout",
+                          err instanceof Error ? err.message : undefined
+                        );
+                      })
+                      .finally(() => setFixingCutout(false));
+                  }}
+                >
+                  Put Shapes Behind Video Subject
+                </Button>
+              )}
+            </div>
           )}
           {orderedElements.map((el) => {
             const globalIndex = globalLayers.indexOf(`el:${el.id}`);
